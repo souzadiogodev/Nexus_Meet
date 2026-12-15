@@ -51,6 +51,7 @@ tests/
   fixtures/                  Áudios curtos de teste
 tools/
   ValidacaoWhisper/          Console da Fase 0 (medir tempo de transcrição)
+  ValidacaoGravacao/         Console da Fase 0 (gravar mic + sistema e medir)
   docs-pdf/                  Gera o PDF da documentação
 models/                      Modelos Whisper/sherpa (local, fora do git)
 ```
@@ -63,9 +64,10 @@ models/                      Modelos Whisper/sherpa (local, fora do git)
 
 ## Status
 
-🚧 Fase 0 (validação): em andamento. Console de transcrição pronto; faltam as medições com áudio real. Ver [docs/ROADMAP.md](docs/ROADMAP.md).
+🚧 Fase 0 (validação): em andamento. Consoles de transcrição e de gravação prontos; faltam as medições com áudio real. Ver [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ### Últimas atualizações
+- Fase 0: console `ValidacaoGravacao` grava mic + áudio do sistema e mede buracos do loopback, drift e eco.
 - Fase 0: console `ValidacaoWhisper` transcreve áudio em PT-BR e mede o tempo (Whisper.net 1.9, .NET 10).
 - Política de segurança (`SECURITY.md`) e `.gitignore` reforçado contra vazamento de segredos e dados.
 - Exemplos da documentação usam nomes fictícios.
