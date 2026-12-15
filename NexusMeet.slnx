@@ -1,4 +1,11 @@
 <Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NexusMeet.Core/NexusMeet.Core.csproj" />
+    <Project Path="src/NexusMeet.Infrastructure/NexusMeet.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NexusMeet.Tests/NexusMeet.Tests.csproj" />
+  </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/ValidacaoGravacao/ValidacaoGravacao.csproj" />
     <Project Path="tools/ValidacaoWhisper/ValidacaoWhisper.csproj" />

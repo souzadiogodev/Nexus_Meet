@@ -1,0 +1,70 @@
+using NexusMeet.Core.Models;
+
+namespace NexusMeet.Core.Abstractions;
+
+/// <summary>Grava microfone (canal 1) e sistema (canal 2) em um WAV 16 kHz estéreo.</summary>
+public interface IGravador : IAsyncDisposable
+{
+    bool Gravando { get; }
+
+    /// <summary>Níveis de pico (0–1) de cada canal, emitidos durante a gravação.</summary>
+    event EventHandler<NiveisAudio>? NiveisAlterados;
+
+    Task IniciarAsync(string caminhoAudio, CancellationToken ct);
+
+    Task<ResultadoGravacao> PararAsync(CancellationToken ct);
+}
+
+public sealed record NiveisAudio(float Microfone, float Sistema);
+
+/// <summary>Áudio finalizado (RN07) e se o canal do sistema teve som (define online/presencial).</summary>
+public sealed record ResultadoGravacao(InfoAudio Audio, TimeSpan Duracao, bool SistemaTeveSom);
+
+/// <summary>Converte um canal do áudio em segmentos com tempo.</summary>
+public interface ITranscritor
+{
+    /// <summary>Nome do modelo, gravado no meta.json.</summary>
+    string Modelo { get; }
+
+    Task<IReadOnlyList<Segmento>> TranscreverAsync(string caminhoAudio, Canal canal, CancellationToken ct);
+}
+
+/// <summary>Identifica quem falou quando (Fase 2).</summary>
+public interface IDiarizador
+{
+    Task<IReadOnlyList<TrechoFalante>> DiarizarAsync(string caminhoAudio, Canal canal, CancellationToken ct);
+}
+
+/// <summary>Atribui falantes aos segmentos e remove ruídos (RN14, RN15).</summary>
+public interface IAlinhador
+{
+    IReadOnlyList<Segmento> Alinhar(IReadOnlyList<Segmento> segmentos, IReadOnlyList<TrechoFalante> trechos);
+}
+
+/// <summary>Gera um arquivo de transcrição na pasta da reunião.</summary>
+public interface IExportador
+{
+    string NomeArquivo { get; }
+
+    Task ExportarAsync(Reuniao reuniao, IReadOnlyList<Segmento> segmentos, string pasta, CancellationToken ct);
+}
+
+/// <summary>Persistência das reuniões (pastas + meta.json).</summary>
+public interface IRepositorioReunioes
+{
+    /// <summary>UC01: cria a pasta e o meta.json da reunião, em <see cref="StatusReuniao.Gravando"/>.</summary>
+    Task<Reuniao> CriarAsync(string cliente, string titulo, bool consentimento, CancellationToken ct);
+
+    Task<Reuniao?> ObterAsync(string cliente, string id, CancellationToken ct);
+
+    /// <summary>Lista as reuniões, da mais recente para a mais antiga. Ignora pastas inválidas.</summary>
+    Task<IReadOnlyList<Reuniao>> ListarAsync(string? cliente, CancellationToken ct);
+
+    Task<IReadOnlyList<string>> ListarClientesAsync(CancellationToken ct);
+
+    /// <summary>Grava o meta.json de forma atômica (RNF06).</summary>
+    Task SalvarAsync(Reuniao reuniao, CancellationToken ct);
+
+    /// <summary>Caminho absoluto da pasta da reunião, sempre dentro da pasta raiz.</summary>
+    string ObterPasta(Reuniao reuniao);
+}

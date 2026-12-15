@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Regra do projeto: o Core não referencia nenhum pacote externo. -->
+  <PropertyGroup>
+    <RootNamespace>NexusMeet.Core</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NexusMeet.Tests" />
+  </ItemGroup>
+
+</Project>
