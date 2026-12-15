@@ -9,6 +9,7 @@ using NexusMeet.Infrastructure.Ata;
 using NexusMeet.Infrastructure.Audio;
 using NexusMeet.Infrastructure.Configuracao;
 using NexusMeet.Infrastructure.Exportacao;
+using NexusMeet.Infrastructure.Gravacao;
 using NexusMeet.Infrastructure.Consulta;
 using NexusMeet.Infrastructure.Persistencia;
 using NexusMeet.Infrastructure.Processamento;
@@ -407,6 +408,78 @@ public sealed class ProcessamentoTests : IDisposable
         r.MarcarGravado(await ArquivoWav.CalcularInfoAsync(audio, ct), TimeSpan.FromSeconds(1), TipoReuniao.Online);
         await repo.SalvarAsync(r, ct);
         return r;
+    }
+
+    private sealed class GravadorFalso(TimeSpan duracao, bool falharAoIniciar = false) : IGravador
+    {
+        public event EventHandler<NiveisAudio>? NiveisAlterados { add { } remove { } }
+
+        public event EventHandler<string>? ParadaAutomatica { add { } remove { } }
+
+        public Task IniciarAsync(string caminhoAudio, CancellationToken ct) =>
+            falharAoIniciar ? throw new IOException("microfone ocupado") : Task.CompletedTask;
+
+        public Task<ResultadoGravacao> PararAsync(CancellationToken ct) =>
+            Task.FromResult(new ResultadoGravacao(new InfoAudio("audio.wav", 1000, new string('a', 64)), duracao, SistemaTeveSom: true));
+
+        public bool Gravando => false;
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private ServicoGravacao Gravacao(GravadorFalso gravador) =>
+        new(repo, gravador, new FilaProcessamento(Processador(TranscritorFalso.ComFala()), Options.Create(opcoes), NullLogger<FilaProcessamento>.Instance));
+
+    [Fact]
+    public async Task Gravacao_sem_consentimento_nao_cria_reuniao_RN02()
+    {
+        var gravacao = Gravacao(new GravadorFalso(TimeSpan.FromMinutes(1)));
+
+        await Assert.ThrowsAsync<RegraNegocioException>(() => gravacao.IniciarAsync("Construtora Alfa", "Daily", consentimento: false, ct));
+
+        Assert.Empty(await repo.ListarAsync(null, ct));
+    }
+
+    [Fact]
+    public async Task Gravacao_curta_e_descartada_RN08_e_longa_vai_para_a_fila()
+    {
+        var curta = Gravacao(new GravadorFalso(TimeSpan.FromSeconds(5)));
+        await curta.IniciarAsync("Construtora Alfa", "Curta", true, ct);
+        Assert.Equal(ResultadoParada.DescartadaCurta, await curta.PararAsync(ct));
+        Assert.Empty(await repo.ListarAsync(null, ct));
+        Assert.Null(curta.EmAndamento);
+
+        var longa = Gravacao(new GravadorFalso(TimeSpan.FromMinutes(5)));
+        var r = await longa.IniciarAsync("Construtora Alfa", "Longa", true, ct);
+        Assert.Equal(ResultadoParada.Salva, await longa.PararAsync(ct));
+        var salva = await RelerAsync(r);
+        Assert.Equal(StatusReuniao.Gravado, salva.Status);
+        Assert.Equal(TipoReuniao.Online, salva.Estado.Tipo);
+    }
+
+    [Fact]
+    public async Task Falha_do_microfone_nao_deixa_reuniao_orfa()
+    {
+        var gravacao = Gravacao(new GravadorFalso(TimeSpan.FromMinutes(1), falharAoIniciar: true));
+
+        await Assert.ThrowsAsync<IOException>(() => gravacao.IniciarAsync("Construtora Alfa", "Daily", true, ct));
+
+        Assert.Empty(await repo.ListarAsync(null, ct));
+        Assert.Null(gravacao.EmAndamento);
+    }
+
+    [Fact]
+    public async Task Reprocessar_devolve_reuniao_pronta_para_a_fila_e_excluir_respeita_RN22()
+    {
+        var r = await CriarProntaComFalanteAsync();
+        var acoes = new AcoesReuniao(repo, new FilaProcessamento(Processador(TranscritorFalso.ComFala()), Options.Create(opcoes), NullLogger<FilaProcessamento>.Instance));
+
+        await acoes.ReprocessarAsync(r.Cliente, r.Id, ct);
+        var naFila = await RelerAsync(r);
+        Assert.Equal(StatusReuniao.Gravado, naFila.Status);
+
+        naFila.Reservar("PC", DateTimeOffset.Now, TimeSpan.FromHours(1));
+        await Assert.ThrowsAsync<RegraNegocioException>(() => acoes.ExcluirAsync(naFila, ct));
     }
 
     private async Task<Reuniao> RelerAsync(Reuniao r) => (await repo.ObterAsync(r.Cliente, r.Id, ct))!;

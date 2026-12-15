@@ -9,6 +9,7 @@ using NexusMeet.Infrastructure.Ata;
 using NexusMeet.Infrastructure.Audio;
 using NexusMeet.Infrastructure.Configuracao;
 using NexusMeet.Infrastructure.Diarizacao;
+using NexusMeet.Infrastructure.Gravacao;
 using NexusMeet.Infrastructure.Exportacao;
 using NexusMeet.Infrastructure.Persistencia;
 using NexusMeet.Infrastructure.Processamento;
@@ -110,17 +111,21 @@ internal static class Program
         s.AddSingleton<ICompressorAudio>(sp => new CompressorOpus(sp.GetRequiredService<IOptions<OpcoesNexusMeet>>().Value.Audio.KbpsOpus));
         s.AddSingleton<SherpaDiarizador>();
         s.AddSingleton<CadastroVozes>();
+        s.AddSingleton<RecursosOpcionais>();
         s.AddSingleton<ProcessadorReuniao>(sp =>
         {
             // Fase 2: diarização só entra se estiver ativa e com os modelos baixados
-            var o = sp.GetRequiredService<IOptions<OpcoesNexusMeet>>();
-            var d = o.Value.Diarizacao;
-            IDiarizador? diarizador = d.Ativa && SherpaDiarizador.ModelosDisponiveis(d) ? sp.GetRequiredService<SherpaDiarizador>() : null;
+            IDiarizador? diarizador = sp.GetRequiredService<RecursosOpcionais>().Diarizacao ? sp.GetRequiredService<SherpaDiarizador>() : null;
             return new ProcessadorReuniao(
                 sp.GetRequiredService<IRepositorioReunioes>(), sp.GetRequiredService<ITranscritor>(), sp.GetRequiredService<IAlinhador>(),
-                sp.GetServices<IExportador>(), sp.GetRequiredService<ICompressorAudio>(), o, sp.GetRequiredService<TimeProvider>(),
-                sp.GetRequiredService<ILogger<ProcessadorReuniao>>(), diarizador);
+                sp.GetServices<IExportador>(), sp.GetRequiredService<ICompressorAudio>(), sp.GetRequiredService<IOptions<OpcoesNexusMeet>>(),
+                sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<ProcessadorReuniao>>(), diarizador);
         });
+        s.AddSingleton(sp => new CadastroVozesOpcional(
+            sp.GetRequiredService<RecursosOpcionais>().Diarizacao ? sp.GetRequiredService<CadastroVozes>() : null));
+        s.AddSingleton<ServicoGravacao>();
+        s.AddSingleton<AcoesReuniao>();
+        s.AddSingleton<PainelReunioes>();
         s.AddSingleton<EditorFalantes>();
         s.AddSingleton<ServicoRetencao>();
         s.AddSingleton<IResumidor, ResumidorClaude>();
