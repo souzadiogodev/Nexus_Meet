@@ -15,11 +15,22 @@ public sealed class OpcoesNexusMeet
 
     public List<string> Clientes { get; set; } = [];
 
+    public OpcoesAudio Audio { get; set; } = new();
+
     public OpcoesWhisper Whisper { get; set; } = new();
 
     public OpcoesProcessamento Processamento { get; set; } = new();
 
     public OpcoesRetencao Retencao { get; set; } = new();
+}
+
+public sealed class OpcoesAudio
+{
+    /// <summary>Parte do nome do microfone; vazio usa o microfone de comunicação padrão do Windows.</summary>
+    public string? DispositivoMicrofone { get; set; }
+
+    /// <summary>Grava o áudio do sistema no canal 2 (desligue para reunião só presencial).</summary>
+    public bool GravarSistema { get; set; } = true;
 }
 
 public sealed class OpcoesWhisper
@@ -32,6 +43,12 @@ public sealed class OpcoesWhisper
 
     /// <summary>SHA-256 esperado do modelo; se informado, o modelo é conferido ao carregar.</summary>
     public string? Sha256 { get; set; }
+
+    /// <summary>Threads da CPU; 0 usa todos os núcleos lógicos.</summary>
+    public int Threads { get; set; }
+
+    /// <summary>Segmentos com probabilidade de "sem fala" acima disso são descartados.</summary>
+    public float LimiteSemFala { get; set; } = 0.6f;
 }
 
 public sealed class OpcoesProcessamento
