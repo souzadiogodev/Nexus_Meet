@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NexusMeet.Core.Abstractions;
 using NexusMeet.Infrastructure.Alinhamento;
+using NexusMeet.Infrastructure.Ata;
 using NexusMeet.Infrastructure.Audio;
 using NexusMeet.Infrastructure.Configuracao;
 using NexusMeet.Infrastructure.Diarizacao;
@@ -120,6 +121,8 @@ internal static class Program
         });
         s.AddSingleton<EditorFalantes>();
         s.AddSingleton<ServicoRetencao>();
+        s.AddSingleton<IResumidor, ResumidorClaude>();
+        s.AddSingleton<ServicoAta>();
         s.AddSingleton<FilaProcessamento>();
         s.AddHostedService(sp => sp.GetRequiredService<FilaProcessamento>());
         s.AddSingleton<FrmPrincipal>();

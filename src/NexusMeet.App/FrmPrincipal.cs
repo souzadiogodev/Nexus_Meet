@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using NexusMeet.Core.Abstractions;
 using NexusMeet.Core.Models;
 using NexusMeet.Core.Regras;
+using NexusMeet.Infrastructure.Ata;
 using NexusMeet.Infrastructure.Configuracao;
 using NexusMeet.Infrastructure.Diarizacao;
 using NexusMeet.Infrastructure.Processamento;
@@ -25,6 +26,7 @@ internal sealed partial class FrmPrincipal : Form
     private readonly FilaProcessamento fila;
     private readonly EditorFalantes editorFalantes;
     private readonly RepositorioVozes vozes;
+    private readonly ServicoAta ata;
     private readonly CadastroVozes? cadastroVozes;
     private readonly OpcoesNexusMeet opcoes;
     private readonly ILogger<FrmPrincipal> log;
@@ -50,7 +52,7 @@ internal sealed partial class FrmPrincipal : Form
     private bool recarregando;
 
     public FrmPrincipal(IRepositorioReunioes repositorio, IGravador gravador, FilaProcessamento fila, EditorFalantes editorFalantes,
-        RepositorioVozes vozes, CadastroVozes cadastroVozes,
+        RepositorioVozes vozes, CadastroVozes cadastroVozes, ServicoAta ata,
         IOptions<OpcoesNexusMeet> opcoes, ILogger<FrmPrincipal> log)
     {
         ArgumentNullException.ThrowIfNull(opcoes);
@@ -59,6 +61,7 @@ internal sealed partial class FrmPrincipal : Form
         this.fila = fila;
         this.editorFalantes = editorFalantes;
         this.vozes = vozes;
+        this.ata = ata;
         var d = opcoes.Value.Diarizacao;
         this.cadastroVozes = d.Ativa && SherpaDiarizador.ModelosDisponiveis(d) ? cadastroVozes : null;
         this.opcoes = opcoes.Value;
@@ -109,6 +112,8 @@ internal sealed partial class FrmPrincipal : Form
         var abrirTranscricao = menuLista.Items.Add("Abrir transcrição", null, (_, _) => AbrirSelecionada(transcricao: true));
         menuLista.Items.Add("Abrir pasta", null, (_, _) => AbrirSelecionada(transcricao: false));
         var renomear = menuLista.Items.Add("Nomear falantes...", null, async (_, _) => await NomearFalantesAsync());
+        var abrirAta = menuLista.Items.Add("Abrir ata", null, (_, _) => AbrirAta());
+        var gerarAta = menuLista.Items.Add("Gerar ata (Claude)", null, async (_, _) => await GerarAtaAsync());
         var reprocessar = menuLista.Items.Add("Reprocessar", null, async (_, _) => await ReprocessarAsync());
         menuLista.Items.Add(new ToolStripSeparator());
         var excluir = menuLista.Items.Add("Excluir reunião...", null, async (_, _) => await ExcluirAsync());
@@ -125,6 +130,9 @@ internal sealed partial class FrmPrincipal : Form
             var livre = r.Status is not (StatusReuniao.Gravando or StatusReuniao.Processando);
             abrirTranscricao.Enabled = r.Status == StatusReuniao.Pronto;
             renomear.Enabled = r.Status == StatusReuniao.Pronto;
+            abrirAta.Enabled = File.Exists(ata.CaminhoAta(r));
+            gerarAta.Visible = ata.Ativa; // só aparece se o usuário ligou o envio para a API (RN25)
+            gerarAta.Enabled = r.Status == StatusReuniao.Pronto;
             reprocessar.Enabled = livre && r.Status is StatusReuniao.Erro or StatusReuniao.Pronto;
             excluir.Enabled = livre;
         };
@@ -446,6 +454,36 @@ internal sealed partial class FrmPrincipal : Form
 
         // Caminho vem do repositório (sempre dentro da raiz); abre com o programa padrão do Windows
         Process.Start(new ProcessStartInfo(alvo) { UseShellExecute = true })?.Dispose();
+    }
+
+    private void AbrirAta()
+    {
+        if (Selecionada() is { } r && File.Exists(ata.CaminhoAta(r)))
+        {
+            Process.Start(new ProcessStartInfo(ata.CaminhoAta(r)) { UseShellExecute = true })?.Dispose();
+        }
+    }
+
+    private async Task GerarAtaAsync()
+    {
+        if (Selecionada() is not { } r)
+        {
+            return;
+        }
+
+        lblStatus.Text = "Gerando a ata...";
+        UseWaitCursor = true;
+        var resultado = await ata.GerarAsync(r.Cliente, r.Id, CancellationToken.None);
+        UseWaitCursor = false;
+        AtualizarStatus();
+        if (resultado.Sucesso)
+        {
+            AbrirAta();
+        }
+        else
+        {
+            Avisar(resultado.Mensagem, MessageBoxIcon.Information);
+        }
     }
 
     private async Task NomearFalantesAsync()

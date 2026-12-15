@@ -50,6 +50,16 @@ public sealed record ResultadoDiarizacao(IReadOnlyList<TrechoFalante> Trechos, I
     public static ResultadoDiarizacao Vazio { get; } = new([], new Dictionary<string, string>());
 }
 
+/// <summary>
+/// Fase 3 (opcional): gera a ata da reunião a partir do texto. Implementações podem enviar o texto
+/// para fora da máquina; por isso o uso depende de decisão explícita do usuário (RN25).
+/// </summary>
+public interface IResumidor
+{
+    /// <summary>Ata em Markdown.</summary>
+    Task<string> GerarAtaAsync(Reuniao reuniao, IReadOnlyList<Segmento> segmentos, CancellationToken ct);
+}
+
 /// <summary>Atribui falantes aos segmentos e remove ruídos (RN14, RN15).</summary>
 public interface IAlinhador
 {

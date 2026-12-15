@@ -17,7 +17,8 @@ public sealed partial class FilaProcessamento(
     ProcessadorReuniao processador,
     IOptions<OpcoesNexusMeet> opcoes,
     ILogger<FilaProcessamento> log,
-    ServicoRetencao? retencao = null) : BackgroundService
+    ServicoRetencao? retencao = null,
+    Ata.ServicoAta? ata = null) : BackgroundService
 {
     private readonly SemaphoreSlim sinal = new(0, 1);
     private readonly OpcoesProcessamento config = opcoes.Value.Processamento;
@@ -113,6 +114,13 @@ public sealed partial class FilaProcessamento(
                 ocupada = false;
                 processou = true;
                 Avisar(new ReuniaoAtualizada(reuniao.Cliente, reuniao.Id, resultado));
+
+                // Fase 3 (opcional): ata automática; falha não afeta a reunião
+                if (resultado == ResultadoProcessamento.Pronto && ata is { GerarAoTranscrever: true })
+                {
+                    await ata.GerarAsync(reuniao.Cliente, reuniao.Id, ct);
+                    Avisar(new ReuniaoAtualizada(reuniao.Cliente, reuniao.Id, resultado));
+                }
             }
 
             // Fila vazia: devolve a memória do modelo (centenas de MB) até a próxima reunião

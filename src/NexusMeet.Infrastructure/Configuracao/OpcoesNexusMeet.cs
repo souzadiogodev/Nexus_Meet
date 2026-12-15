@@ -29,6 +29,8 @@ public sealed class OpcoesNexusMeet
 
     public OpcoesProcessamento Processamento { get; set; } = new();
 
+    public OpcoesAta Ata { get; set; } = new();
+
     public OpcoesRetencao Retencao { get; set; } = new();
 }
 
@@ -104,6 +106,24 @@ public sealed class OpcoesDiarizacao
     public int MinutosPorBloco { get; set; } = 20;
 
     public int Threads { get; set; }
+}
+
+/// <summary>
+/// Fase 3: ata automática via API do Claude. <b>Desligada por padrão</b>: ligar envia o texto
+/// (nunca o áudio) das reuniões para a Anthropic (RN25). A credencial não fica aqui: vem do
+/// <c>ant auth login</c> ou da variável de ambiente ANTHROPIC_API_KEY.
+/// </summary>
+public sealed class OpcoesAta
+{
+    public bool Ativa { get; set; }
+
+    /// <summary>Gerar sozinha ao terminar a transcrição (senão, só pelo menu da reunião).</summary>
+    public bool GerarAoTranscrever { get; set; } = true;
+
+    public string Modelo { get; set; } = "claude-opus-5-5";
+
+    /// <summary>Reuniões maiores que isso não são enviadas (nada é cortado em silêncio).</summary>
+    public int MaxCaracteres { get; set; } = 600_000;
 }
 
 public sealed class OpcoesProcessamento
