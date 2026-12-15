@@ -16,7 +16,8 @@ public sealed record ReuniaoAtualizada(string Cliente, string Id, ResultadoProce
 public sealed partial class FilaProcessamento(
     ProcessadorReuniao processador,
     IOptions<OpcoesNexusMeet> opcoes,
-    ILogger<FilaProcessamento> log) : BackgroundService
+    ILogger<FilaProcessamento> log,
+    ServicoRetencao? retencao = null) : BackgroundService
 {
     private readonly SemaphoreSlim sinal = new(0, 1);
     private readonly OpcoesProcessamento config = opcoes.Value.Processamento;
@@ -73,8 +74,16 @@ public sealed partial class FilaProcessamento(
         }
 
         var intervalo = TimeSpan.FromSeconds(Math.Max(5, config.SegundosEntreVerificacoes));
+        var proximaRetencao = DateTime.MinValue;
         while (!stoppingToken.IsCancellationRequested)
         {
+            // RN20: uma vez ao abrir e depois a cada 24 h
+            if (retencao is not null && DateTime.UtcNow >= proximaRetencao)
+            {
+                proximaRetencao = DateTime.UtcNow.AddHours(24);
+                await AplicarRetencaoAsync(stoppingToken);
+            }
+
             if (config.AutoProcessar)
             {
                 await ProcessarPendentesAsync(stoppingToken);
@@ -124,6 +133,22 @@ public sealed partial class FilaProcessamento(
         finally
         {
             ocupada = false;
+        }
+    }
+
+    private async Task AplicarRetencaoAsync(CancellationToken ct)
+    {
+        try
+        {
+            await retencao!.ApagarAudiosAntigosAsync(ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // encerrando o app
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            LogErroCiclo(log, "retenção: " + ex.GetType().Name);
         }
     }
 

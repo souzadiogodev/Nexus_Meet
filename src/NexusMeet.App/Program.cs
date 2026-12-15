@@ -117,6 +117,7 @@ internal static class Program
                 sp.GetRequiredService<ILogger<ProcessadorReuniao>>(), diarizador);
         });
         s.AddSingleton<EditorFalantes>();
+        s.AddSingleton<ServicoRetencao>();
         s.AddSingleton<FilaProcessamento>();
         s.AddHostedService(sp => sp.GetRequiredService<FilaProcessamento>());
         s.AddSingleton<FrmPrincipal>();

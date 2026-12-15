@@ -148,6 +148,46 @@ public sealed class ProcessamentoTests : IDisposable
         await Assert.ThrowsAsync<InvalidDataException>(() => Editor().LerSegmentosAsync(r, ct));
     }
 
+    private ServicoRetencao Retencao(int dias, TimeProvider relogio) => new(
+        repo, Options.Create(new OpcoesNexusMeet { PastaRaiz = opcoes.PastaRaiz, Retencao = { ApagarAudioAposDias = dias } }),
+        relogio, NullLogger<ServicoRetencao>.Instance);
+
+    private sealed class RelogioFixo(DateTimeOffset agora) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => agora;
+    }
+
+    [Fact]
+    public async Task Retencao_apaga_so_audio_de_reuniao_pronta_antiga_RN20()
+    {
+        var pronta = await CriarProntaComFalanteAsync();
+        var naFila = await CriarGravadaAsync("Ainda na fila");
+        var daqui100Dias = new RelogioFixo(DateTimeOffset.UtcNow.AddDays(100));
+
+        var apagados = await Retencao(90, daqui100Dias).ApagarAudiosAntigosAsync(ct);
+
+        Assert.Equal(1, apagados);
+        Assert.False(File.Exists(Path.Combine(repo.ObterPasta(pronta), "audio.wav")));
+        Assert.True(File.Exists(Path.Combine(repo.ObterPasta(pronta), "transcricao.md")));
+        Assert.Null((await RelerAsync(pronta)).Estado.Audio!.Arquivo);
+        Assert.True(File.Exists(Path.Combine(repo.ObterPasta(naFila), "audio.wav"))); // nunca apaga o que não foi transcrito
+
+        // Reprocessar depois da retenção é recusado com mensagem clara
+        var relida = await RelerAsync(pronta);
+        var erro = Assert.Throws<RegraNegocioException>(relida.PrepararReprocessamento);
+        Assert.Equal("RN20", erro.Regra);
+    }
+
+    [Fact]
+    public async Task Retencao_respeita_prazo_e_pode_ser_desligada()
+    {
+        var pronta = await CriarProntaComFalanteAsync();
+
+        Assert.Equal(0, await Retencao(90, new RelogioFixo(DateTimeOffset.UtcNow.AddDays(10))).ApagarAudiosAntigosAsync(ct));
+        Assert.Equal(0, await Retencao(0, new RelogioFixo(DateTimeOffset.UtcNow.AddDays(1000))).ApagarAudiosAntigosAsync(ct));
+        Assert.True(File.Exists(Path.Combine(repo.ObterPasta(pronta), "audio.wav")));
+    }
+
     [Fact]
     public async Task Falha_na_diarizacao_nao_perde_a_transcricao()
     {
