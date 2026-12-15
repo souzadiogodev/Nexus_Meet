@@ -1,0 +1,103 @@
+:root {
+  --tinta: #0F172A;
+  --texto: #334155;
+  --suave: #64748B;
+  --borda: #E2E8F0;
+  --fundo: #F8FAFC;
+  --primaria: #4F46E5;
+  --secundaria: #0891B2;
+}
+
+@page { size: A4; }
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Segoe UI', Inter, Arial, sans-serif;
+  font-size: 10pt;
+  line-height: 1.6;
+  color: var(--texto);
+  margin: 0;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* ---------- Sumário ---------- */
+.sumario { page-break-after: always; padding-top: 10mm; }
+.sobretitulo { text-transform: uppercase; letter-spacing: .16em; font-size: 8.5pt; color: var(--primaria); font-weight: 600; margin: 0; }
+.sumario h1 { font-size: 30pt; color: var(--tinta); margin: 2mm 0 12mm; font-weight: 800; letter-spacing: -.02em; }
+.sumario ol { list-style: none; padding: 0; margin: 0; }
+.sumario li a {
+  display: flex; align-items: baseline; gap: 6mm; padding: 3.6mm 0;
+  border-bottom: 1px solid var(--borda); color: var(--tinta); text-decoration: none; font-size: 12.5pt;
+}
+.sumario .n { font-weight: 700; color: var(--primaria); font-variant-numeric: tabular-nums; width: 10mm; }
+
+/* ---------- Capítulos ---------- */
+.capitulo { page-break-before: always; }
+.cab-capitulo {
+  display: flex; align-items: center; gap: 5mm;
+  padding-bottom: 5mm; margin-bottom: 7mm;
+  border-bottom: 3px solid transparent;
+  border-image: linear-gradient(90deg, var(--primaria), var(--secundaria)) 1;
+}
+.cab-capitulo .num {
+  font-size: 11pt; font-weight: 700; color: #fff;
+  background: linear-gradient(135deg, var(--primaria), var(--secundaria));
+  border-radius: 8px; padding: 2mm 3.2mm; font-variant-numeric: tabular-nums;
+}
+.cab-capitulo h1 { margin: 0; font-size: 24pt; color: var(--tinta); font-weight: 800; letter-spacing: -.015em; }
+
+h2 { font-size: 15pt; color: var(--tinta); margin: 9mm 0 3mm; font-weight: 700; page-break-after: avoid; }
+h2::before { content: ''; display: inline-block; width: 4px; height: 13pt; background: var(--primaria); border-radius: 2px; margin-right: 3mm; vertical-align: -2px; }
+h3 { font-size: 12pt; color: var(--tinta); margin: 6mm 0 2mm; page-break-after: avoid; }
+h4 { font-size: 10.5pt; color: var(--tinta); margin: 5mm 0 2mm; }
+p { margin: 0 0 3mm; }
+strong { color: var(--tinta); }
+a { color: var(--primaria); text-decoration: none; }
+hr { border: 0; border-top: 1px dashed var(--borda); margin: 8mm 0; }
+ul, ol { padding-left: 6mm; margin: 0 0 3mm; }
+li { margin: 1mm 0; }
+li > ul, li > ol { margin: 1mm 0; }
+
+blockquote {
+  margin: 4mm 0; padding: 3mm 5mm; border-left: 4px solid var(--secundaria);
+  background: #ECFEFF; border-radius: 0 6px 6px 0; color: #155E75;
+}
+blockquote p { margin: 0; }
+
+code {
+  font-family: 'Cascadia Code', Consolas, monospace; font-size: 8.8pt;
+  background: #EEF2FF; color: #3730A3; padding: .3mm 1.4mm; border-radius: 4px;
+}
+pre.codigo {
+  background: #0F172A; color: #E2E8F0; border-radius: 8px; padding: 4mm 5mm;
+  font-size: 8.4pt; line-height: 1.5; overflow: hidden; white-space: pre-wrap; word-break: break-word;
+  page-break-inside: avoid;
+}
+pre.codigo code { background: none; color: inherit; padding: 0; font-size: inherit; }
+
+/* ---------- Tabelas ---------- */
+table {
+  width: 100%; border-collapse: separate; border-spacing: 0; margin: 3mm 0 5mm;
+  font-size: 9pt; border: 1px solid var(--borda); border-radius: 8px; overflow: hidden;
+}
+thead th {
+  background: var(--tinta); color: #fff; text-align: left; font-weight: 600;
+  padding: 2.4mm 3mm; font-size: 8.6pt; letter-spacing: .02em;
+}
+thead th:empty { display: none; }
+thead:has(th:empty) { display: none; }
+td { padding: 2.2mm 3mm; border-top: 1px solid var(--borda); vertical-align: top; }
+tbody tr:nth-child(even) td { background: var(--fundo); }
+tr { page-break-inside: avoid; }
+td:first-child strong, td:first-child { white-space: nowrap; }
+td:first-child { color: var(--tinta); font-weight: 600; }
+
+/* ---------- Diagramas ---------- */
+figure.diagrama {
+  margin: 4mm 0 6mm; padding: 5mm; border: 1px solid var(--borda); border-radius: 10px;
+  background: linear-gradient(180deg, #FFFFFF, var(--fundo));
+  page-break-inside: avoid; text-align: center;
+}
+figure.diagrama svg { max-width: 100% !important; height: auto; max-height: 235mm; }
