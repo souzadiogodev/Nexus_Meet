@@ -79,6 +79,7 @@ dotnet test               # roda os testes
 🚧 **Fase 3** (extras): servidor MCP, vozes cadastradas e ata automática prontos e testados; a ata ainda não foi testada contra a API real.
 
 ### Últimas atualizações
+- Revisão de Clean Code e SOLID: regras de gravação fora da tela (`ServicoGravacao`, `AcoesReuniao`), lista em `PainelReunioes`, processamento em etapas nomeadas, leitor de transcrição, compressor e erros da ata atrás de interfaces do Core. 104 testes.
 - Roteiro de validação no notebook (`docs/VALIDACAO-NOTEBOOK.md`): testes, medições da Fase 0 e tabelas para preencher.
 - Fase 3: servidor MCP somente leitura para o Claude consultar as reuniões, reconhecimento de vozes cadastradas (com consentimento, local e criptografado) e ata automática opcional via API do Claude.
 - Fase 2: diarização local (quem está falando) com sherpa-onnx, tela para nomear falantes, retenção de áudios antigos e compressão opcional para Opus.

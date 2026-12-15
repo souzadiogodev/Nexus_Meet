@@ -36,22 +36,30 @@ NexusMeet.sln
 │  │  ├─ Alinhamento/AlinhadorPorTempo.cs
 │  │  ├─ Exportacao/MarkdownExportador.cs
 │  │  ├─ Exportacao/JsonExportador.cs
-│  │  ├─ Persistencia/RepositorioEmPastas.cs
-│  │  └─ Processamento/FilaProcessamento.cs  (BackgroundService)
+│  │  ├─ Persistencia/RepositorioEmPastas.cs, LeitorTranscricaoJson.cs
+│  │  ├─ Gravacao/ServicoGravacao.cs        (UC01/UC02: RN02, RN08)
+│  │  ├─ Processamento/FilaProcessamento.cs  (BackgroundService)
+│  │  ├─ Processamento/ProcessadorReuniao.cs, AcoesReuniao.cs, EditorFalantes.cs
+│  │  ├─ Ata/ResumidorClaude.cs, ServicoAta.cs  (fase 3, opcional)
+│  │  └─ Comum/CaminhosApp.cs, ArquivosSeguros.cs
 │  │
 │  ├─ NexusMeet.App                // WinForms
 │  │  ├─ Program.cs                (Host + DI + config)
-│  │  ├─ FrmPrincipal              (Cliente ▼ | Título | Gravar/Parar | lista + status)
-│  │  └─ FrmFalantes               (renomear "Falante 2" → "Bruno")
+│  │  ├─ FrmPrincipal              (Cliente ▼ | Título | Gravar/Parar | bandeja + status)
+│  │  ├─ PainelReunioes            (lista e menu de cada reunião)
+│  │  ├─ FrmFalantes               (renomear "Falante 2" → "Bruno")
+│  │  └─ FrmVozes                  (vozes cadastradas)
 │  │
 │  └─ NexusMeet.Mcp (fase 3)       // servidor MCP opcional
-│     └─ Tools: listar_reunioes, buscar, obter_reuniao
+│     └─ Tools: listar_clientes, listar_reunioes, buscar, obter_reuniao
 │
 └─ tests/
    └─ NexusMeet.Tests              (alinhador, exportadores, repositório)
 ```
 
 Dependências: `App → Infrastructure → Core`, `Mcp → Infrastructure → Core`. O Core não referencia ninguém.
+
+A tela não tem regra de negócio: ela chama serviços da Infrastructure (`ServicoGravacao`, `AcoesReuniao`, `EditorFalantes`, `ServicoAta`), que dependem só das interfaces do Core (`IGravador`, `ITranscritor`, `IDiarizador`, `IResumidor`, `ICompressorAudio`, `ILeitorTranscricao`, `IRepositorioReunioes`). Quais recursos opcionais existem (diarização, ata) é decidido uma vez no `Program.cs`.
 
 ## Fluxo de uma reunião
 

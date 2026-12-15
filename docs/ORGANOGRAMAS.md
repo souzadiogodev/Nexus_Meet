@@ -14,7 +14,9 @@ flowchart TD
     SOL --> TST[NexusMeet.Tests]
 
     APP --> APP1[FrmPrincipal]
+    APP --> APP4[PainelReunioes]
     APP --> APP2[FrmFalantes · Fase 2]
+    APP --> APP5[FrmVozes · Fase 3]
     APP --> APP3[Program · Host + DI]
 
     CORE --> C1[Models]
@@ -36,6 +38,12 @@ flowchart TD
     I5 --> I5b[JsonExportador]
     I6 --> I6a[RepositorioEmPastas]
     I7 --> I7a[FilaProcessamento]
+    I7 --> I7b[ProcessadorReuniao]
+    I7 --> I7c[AcoesReuniao]
+    INF --> I8[Gravacao]
+    I8 --> I8a[ServicoGravacao]
+    INF --> I9[Ata · Fase 3]
+    I9 --> I9a[ResumidorClaude]
 ```
 
 ## 2. Organograma da documentação
