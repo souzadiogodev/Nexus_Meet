@@ -1,0 +1,111 @@
+using System.Globalization;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using NexusMeet.Core.Abstractions;
+using NexusMeet.Infrastructure.Alinhamento;
+using NexusMeet.Infrastructure.Audio;
+using NexusMeet.Infrastructure.Configuracao;
+using NexusMeet.Infrastructure.Exportacao;
+using NexusMeet.Infrastructure.Persistencia;
+using NexusMeet.Infrastructure.Processamento;
+using NexusMeet.Infrastructure.Transcricao;
+using Serilog;
+using Serilog.Events;
+
+namespace NexusMeet.App;
+
+internal static class Program
+{
+    /// <summary>Logs ficam só nesta máquina (fora da pasta sincronizada) e nunca levam texto transcrito.</summary>
+    private static readonly string PastaLogs = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NexusMeet", "logs");
+
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        // RN04: uma instância por usuário/máquina, logo uma gravação ativa por vez
+        using var instancia = new Mutex(true, @"Local\NexusMeet.Instancia", out var primeira);
+        if (!primeira)
+        {
+            MessageBox.Show("O Nexus Meet já está aberto (veja o ícone perto do relógio).", "Nexus Meet",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return 1;
+        }
+
+        Log.Logger = new LoggerConfiguration()
+            .MinimumLevel.Information()
+            .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+            .WriteTo.File(Path.Combine(PastaLogs, "nexusmeet-.log"), formatProvider: CultureInfo.InvariantCulture, rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14)
+            .CreateLogger();
+
+        try
+        {
+            ApplicationConfiguration.Initialize();
+            using var host = CriarHost(args);
+            var log = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("NexusMeet.App");
+
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (_, e) =>
+            {
+                Log.Error("Erro não tratado na interface ({Tipo})", e.Exception.GetType().Name);
+                MessageBox.Show("Ocorreu um erro inesperado. A gravação e a fila continuam; detalhes no log.", "Nexus Meet",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            };
+            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+                Log.Fatal("Erro fatal ({Tipo})", e.ExceptionObject.GetType().Name);
+
+            host.Start();
+            Application.Run(host.Services.GetRequiredService<FrmPrincipal>());
+
+            // Cancela a fila: reunião em processamento volta para a fila (RN18)
+            host.StopAsync(TimeSpan.FromSeconds(15)).GetAwaiter().GetResult();
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Log.Fatal("Falha ao iniciar ({Tipo})", ex.GetType().Name);
+            MessageBox.Show($"Não foi possível iniciar o Nexus Meet: {ex.Message}", "Nexus Meet",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return 2;
+        }
+        finally
+        {
+            Log.CloseAndFlush();
+        }
+    }
+
+    private static IHost CriarHost(string[] args)
+    {
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+        {
+            Args = args,
+            ContentRootPath = AppContext.BaseDirectory,
+        });
+
+        builder.Services.AddSerilog();
+        builder.Services.AddOptions<OpcoesNexusMeet>()
+            .Bind(builder.Configuration.GetSection(OpcoesNexusMeet.Secao))
+            .PostConfigure(o =>
+            {
+                if (string.IsNullOrWhiteSpace(o.PastaRaiz))
+                {
+                    o.PastaRaiz = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "NexusMeet");
+                }
+            });
+
+        var s = builder.Services;
+        s.AddSingleton(TimeProvider.System);
+        s.AddSingleton<IRepositorioReunioes, RepositorioEmPastas>();
+        s.AddSingleton<IGravador, GravadorNAudio>();
+        s.AddSingleton<ITranscritor, WhisperTranscritor>();
+        s.AddSingleton<IAlinhador, AlinhadorPorTempo>();
+        s.AddSingleton<IExportador, JsonExportador>();
+        s.AddSingleton<IExportador, MarkdownExportador>();
+        s.AddSingleton<ProcessadorReuniao>();
+        s.AddSingleton<FilaProcessamento>();
+        s.AddHostedService(sp => sp.GetRequiredService<FilaProcessamento>());
+        s.AddSingleton<FrmPrincipal>();
+        return builder.Build();
+    }
+}

@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/NexusMeet.App/NexusMeet.App.csproj" />
     <Project Path="src/NexusMeet.Core/NexusMeet.Core.csproj" />
     <Project Path="src/NexusMeet.Infrastructure/NexusMeet.Infrastructure.csproj" />
   </Folder>
