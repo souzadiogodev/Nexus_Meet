@@ -66,10 +66,15 @@ models/                      Modelos Whisper/sherpa (local, fora do git)
 🚧 Fase 0 (validação): ainda não começada. Ver [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ### Últimas atualizações
+- Política de segurança (`SECURITY.md`) e `.gitignore` reforçado contra vazamento de segredos e dados.
 - Exemplos da documentação usam nomes fictícios.
 - Documentação completa do projeto (requisitos, casos de uso, regras de negócio, fluxogramas, diagramas, modelo de dados) e PDF consolidado.
 - Estrutura de pastas da solução criada (`src/`, `tests/`, `tools/`), ainda sem código.
 - Gerador do PDF da documentação em `tools/docs-pdf`.
+
+## Segurança
+
+Ver [SECURITY.md](SECURITY.md) para reportar vulnerabilidades.
 
 ## Licença
 
