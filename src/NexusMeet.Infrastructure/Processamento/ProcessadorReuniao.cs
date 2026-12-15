@@ -5,6 +5,7 @@ using NexusMeet.Core.Models;
 using NexusMeet.Core.Regras;
 using NexusMeet.Infrastructure.Audio;
 using NexusMeet.Infrastructure.Configuracao;
+using NexusMeet.Infrastructure.Transcricao;
 
 namespace NexusMeet.Infrastructure.Processamento;
 
@@ -79,15 +80,26 @@ public sealed partial class ProcessadorReuniao(
         }
 
         reuniao = relida;
+        string? temporario = null;
         try
         {
+            // Áudio já comprimido (reprocessamento): descomprime para um WAV temporário
+            var entrada = audio;
+            if (Path.GetExtension(audio).Equals(CompressorOpus.Extensao, StringComparison.OrdinalIgnoreCase))
+            {
+                Directory.CreateDirectory(WhisperTranscritor.PastaTemporariaRaiz);
+                temporario = Path.Combine(WhisperTranscritor.PastaTemporariaRaiz, Guid.NewGuid().ToString("N") + ".wav");
+                await CompressorOpus.DescomprimirAsync(audio, temporario, ct);
+                entrada = temporario;
+            }
+
             var segmentos = new List<Segmento>();
             foreach (var canal in new[] { Canal.Microfone, Canal.Sistema })
             {
-                segmentos.AddRange(await transcritor.TranscreverAsync(audio, canal, ct));
+                segmentos.AddRange(await transcritor.TranscreverAsync(entrada, canal, ct));
             }
 
-            var trechos = await DiarizarAsync(reuniao, audio, ct);
+            var trechos = await DiarizarAsync(reuniao, entrada, ct);
 
             var alinhados = alinhador.Alinhar(segmentos, trechos);
             var falantes = MontarFalantes(reuniao, alinhados);
@@ -101,6 +113,12 @@ public sealed partial class ProcessadorReuniao(
 
             await repositorio.SalvarAsync(reuniao, ct);
             LogPronto(log, reuniao.Id, alinhados.Count);
+
+            if (config.Audio.ComprimirAposTranscrever && entrada == audio)
+            {
+                await ComprimirAsync(reuniao, audio, ct);
+            }
+
             return ResultadoProcessamento.Pronto;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -130,6 +148,13 @@ public sealed partial class ProcessadorReuniao(
             await repositorio.SalvarAsync(atual, CancellationToken.None);
             LogFalha(log, reuniao.Id, ex.GetType().Name, atual.Estado.Tentativas);
             return atual.Status == StatusReuniao.Erro ? ResultadoProcessamento.Erro : ResultadoProcessamento.FalhaComNovaTentativa;
+        }
+        finally
+        {
+            if (temporario is not null)
+            {
+                File.Delete(temporario); // áudio do cliente não fica no %TEMP%
+            }
         }
     }
 
@@ -185,6 +210,35 @@ public sealed partial class ProcessadorReuniao(
         }
 
         await repositorio.SalvarAsync(reuniao, ct);
+    }
+
+    /// <summary>
+    /// RN23: troca o WAV pelo Opus. Ordem segura: grava o .opus, registra no meta e só então apaga o WAV.
+    /// É um extra: se falhar, a reunião continua pronta com o WAV.
+    /// </summary>
+    private async Task ComprimirAsync(Reuniao reuniao, string wav, CancellationToken ct)
+    {
+        var opus = Path.ChangeExtension(wav, CompressorOpus.Extensao);
+        var parcial = opus + ".tmp";
+        try
+        {
+            await CompressorOpus.ComprimirAsync(wav, parcial, Math.Clamp(config.Audio.KbpsOpus, 16, 64), ct);
+            File.Move(parcial, opus, overwrite: true);
+            var info = await ArquivoWav.CalcularInfoAsync(opus, ct);
+            reuniao.SubstituirAudio(info);
+            await repositorio.SalvarAsync(reuniao, ct);
+            File.Delete(wav);
+            LogComprimido(log, reuniao.Id);
+        }
+        catch (OperationCanceledException)
+        {
+            File.Delete(parcial); // ao fechar o app: o WAV continua valendo
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            File.Delete(parcial);
+            LogCompressaoFalhou(log, reuniao.Id, ex.GetType().Name);
+        }
     }
 
     /// <summary>
@@ -276,4 +330,10 @@ public sealed partial class ProcessadorReuniao(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Diarização da reunião {Id} falhou ({Tipo}); segue sem separar falantes")]
     private static partial void LogDiarizacaoFalhou(ILogger logger, string id, string tipo);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Áudio da reunião {Id} comprimido para Opus")]
+    private static partial void LogComprimido(ILogger logger, string id);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Compressão da reunião {Id} falhou ({Tipo}); mantido o WAV")]
+    private static partial void LogCompressaoFalhou(ILogger logger, string id, string tipo);
 }

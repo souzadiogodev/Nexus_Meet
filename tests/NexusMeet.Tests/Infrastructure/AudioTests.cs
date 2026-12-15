@@ -157,6 +157,49 @@ public sealed class AudioTests : IDisposable
     }
 
     [Fact]
+    public async Task Opus_ida_e_volta_preserva_duracao_e_canais()
+    {
+        var wav = Path.Combine(pasta, "original.wav");
+        CriarWav(wav, 10, tomCanal1: true, tomCanal2: false);
+        var opus = Path.Combine(pasta, "audio.opus");
+        var volta = Path.Combine(pasta, "volta.wav");
+
+        await CompressorOpus.ComprimirAsync(wav, opus, 24, ct);
+        await CompressorOpus.DescomprimirAsync(opus, volta, ct);
+
+        Assert.True(new FileInfo(opus).Length < new FileInfo(wav).Length / 8, "Opus deveria ser bem menor que o WAV");
+        using var leitor = new WaveFileReader(volta);
+        Assert.Equal(16_000, leitor.WaveFormat.SampleRate);
+        Assert.Equal(2, leitor.WaveFormat.Channels);
+        Assert.Equal(10, leitor.TotalTime.TotalSeconds, precision: 0);
+
+        // O som continua só no canal 1 (a separação dos canais é a base de tudo: RN06)
+        var amostras = leitor.ToSampleProvider();
+        var buffer = new float[32_000];
+        double e1 = 0, e2 = 0;
+        int n;
+        while ((n = amostras.Read(buffer.AsSpan())) > 0)
+        {
+            for (var i = 0; i + 1 < n; i += 2)
+            {
+                e1 += buffer[i] * buffer[i];
+                e2 += buffer[i + 1] * buffer[i + 1];
+            }
+        }
+
+        Assert.True(e1 > 100 * (e2 + 1e-9), $"canal1={e1} canal2={e2}");
+    }
+
+    [Fact]
+    public async Task Opus_corrompido_da_erro_claro()
+    {
+        var opus = Path.Combine(pasta, "ruim.opus");
+        await File.WriteAllBytesAsync(opus, new byte[1000], ct);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => CompressorOpus.DescomprimirAsync(opus, Path.Combine(pasta, "x.wav"), ct));
+    }
+
+    [Fact]
     public void Bloco_corta_no_silencio_para_nao_partir_palavras()
     {
         // 3 s de som, 1 s de silêncio, 3 s de som; blocos de até 4 s

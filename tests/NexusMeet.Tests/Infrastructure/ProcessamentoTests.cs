@@ -189,6 +189,36 @@ public sealed class ProcessamentoTests : IDisposable
     }
 
     [Fact]
+    public async Task Comprime_para_opus_e_reprocessa_a_partir_dele_RN23()
+    {
+        opcoes.Audio.ComprimirAposTranscrever = true;
+        var r = await CriarGravadaAsync();
+        var pasta = repo.ObterPasta(r);
+
+        Assert.Equal(ResultadoProcessamento.Pronto, await Processador(TranscritorFalso.ComFala()).ProcessarAsync(r, ct));
+
+        var comprimida = await RelerAsync(r);
+        Assert.Equal("audio.opus", comprimida.Estado.Audio!.Arquivo);
+        Assert.True(File.Exists(Path.Combine(pasta, "audio.opus")));
+        Assert.False(File.Exists(Path.Combine(pasta, "audio.wav")));
+        Assert.Empty(Directory.GetFiles(pasta, "*.tmp"));
+
+        // Reprocessar a partir do Opus funciona e não deixa temporários
+        comprimida.PrepararReprocessamento();
+        await repo.SalvarAsync(comprimida, ct);
+        Assert.Equal(ResultadoProcessamento.Pronto, await Processador(TranscritorFalso.ComFala()).ProcessarAsync(comprimida, ct));
+        Assert.Equal("audio.opus", (await RelerAsync(r)).Estado.Audio!.Arquivo);
+    }
+
+    [Fact]
+    public async Task Sem_compressao_mantem_o_wav()
+    {
+        var r = await CriarGravadaAsync();
+        await Processador(TranscritorFalso.ComFala()).ProcessarAsync(r, ct);
+        Assert.Equal("audio.wav", (await RelerAsync(r)).Estado.Audio!.Arquivo);
+    }
+
+    [Fact]
     public async Task Falha_na_diarizacao_nao_perde_a_transcricao()
     {
         var r = await CriarGravadaAsync();

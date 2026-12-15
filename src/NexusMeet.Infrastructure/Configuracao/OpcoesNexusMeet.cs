@@ -45,6 +45,12 @@ public sealed class OpcoesAudio
 
     /// <summary>Encerra sozinho se o disco ficar com menos que isso livre.</summary>
     public int MinimoEspacoLivreMb { get; set; } = 500;
+
+    /// <summary>Depois de transcrever, troca o WAV (~230 MB/h) por Opus (~15 MB/h). Opcional (RN23).</summary>
+    public bool ComprimirAposTranscrever { get; set; }
+
+    /// <summary>Qualidade do Opus em estéreo (16–64 kbps).</summary>
+    public int KbpsOpus { get; set; } = 32;
 }
 
 public sealed class OpcoesWhisper

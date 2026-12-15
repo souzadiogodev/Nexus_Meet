@@ -116,6 +116,19 @@ public sealed class Reuniao
         Estado = Estado with { Status = StatusReuniao.Gravado, Audio = audio, Duracao = duracao, Tipo = tipo };
     }
 
+    /// <summary>RN23: troca o áudio pela versão comprimida, só depois de pronta e com o novo arquivo fechado e com hash.</summary>
+    public void SubstituirAudio(InfoAudio novo)
+    {
+        ArgumentNullException.ThrowIfNull(novo);
+        ExigirStatus("RN23", StatusReuniao.Pronto);
+        if (novo.Arquivo is null || novo.Bytes <= 0 || novo.Sha256.Length != 64)
+        {
+            throw new RegraNegocioException("RN23", "O novo áudio precisa estar fechado, com tamanho e hash registrados.");
+        }
+
+        Estado = Estado with { Audio = novo };
+    }
+
     /// <summary>RN09 / RN11: pode ser reservada se está gravada ou se a reserva de outra máquina expirou.</summary>
     public bool PodeSerReservada(DateTimeOffset agora, TimeSpan expiracaoReserva) => Status switch
     {
