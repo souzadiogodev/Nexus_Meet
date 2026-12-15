@@ -5,7 +5,6 @@ using NexusMeet.Core.Models;
 using NexusMeet.Core.Regras;
 using NexusMeet.Infrastructure.Audio;
 using NexusMeet.Infrastructure.Configuracao;
-using NexusMeet.Infrastructure.Transcricao;
 
 namespace NexusMeet.Infrastructure.Processamento;
 
@@ -29,6 +28,7 @@ public sealed partial class ProcessadorReuniao(
     ITranscritor transcritor,
     IAlinhador alinhador,
     IEnumerable<IExportador> exportadores,
+    ICompressorAudio compressor,
     IOptions<OpcoesNexusMeet> opcoes,
     TimeProvider relogio,
     ILogger<ProcessadorReuniao> log,
@@ -80,18 +80,12 @@ public sealed partial class ProcessadorReuniao(
         }
 
         reuniao = relida;
-        string? temporario = null;
+        AudioParaLeitura? leitura = null;
         try
         {
-            // Áudio já comprimido (reprocessamento): descomprime para um WAV temporário
-            var entrada = audio;
-            if (Path.GetExtension(audio).Equals(CompressorOpus.Extensao, StringComparison.OrdinalIgnoreCase))
-            {
-                Directory.CreateDirectory(WhisperTranscritor.PastaTemporariaRaiz);
-                temporario = Path.Combine(WhisperTranscritor.PastaTemporariaRaiz, Guid.NewGuid().ToString("N") + ".wav");
-                await CompressorOpus.DescomprimirAsync(audio, temporario, ct);
-                entrada = temporario;
-            }
+            // Áudio já comprimido (reprocessamento): lê de uma cópia WAV temporária
+            leitura = await AudioParaLeitura.AbrirAsync(audio, compressor, ct);
+            var entrada = leitura.Caminho;
 
             var segmentos = new List<Segmento>();
             foreach (var canal in new[] { Canal.Microfone, Canal.Sistema })
@@ -123,7 +117,7 @@ public sealed partial class ProcessadorReuniao(
             await repositorio.SalvarAsync(reuniao, ct);
             LogPronto(log, reuniao.Id, alinhados.Count);
 
-            if (config.Audio.ComprimirAposTranscrever && entrada == audio)
+            if (config.Audio.ComprimirAposTranscrever && leitura.Original)
             {
                 await ComprimirAsync(reuniao, audio, ct);
             }
@@ -160,10 +154,7 @@ public sealed partial class ProcessadorReuniao(
         }
         finally
         {
-            if (temporario is not null)
-            {
-                File.Delete(temporario); // áudio do cliente não fica no %TEMP%
-            }
+            leitura?.Dispose();
         }
     }
 
@@ -227,11 +218,11 @@ public sealed partial class ProcessadorReuniao(
     /// </summary>
     private async Task ComprimirAsync(Reuniao reuniao, string wav, CancellationToken ct)
     {
-        var opus = Path.ChangeExtension(wav, CompressorOpus.Extensao);
+        var opus = Path.ChangeExtension(wav, compressor.Extensao);
         var parcial = opus + ".tmp";
         try
         {
-            await CompressorOpus.ComprimirAsync(wav, parcial, Math.Clamp(config.Audio.KbpsOpus, 16, 64), ct);
+            await compressor.ComprimirAsync(wav, parcial, ct);
             File.Move(parcial, opus, overwrite: true);
             var info = await ArquivoWav.CalcularInfoAsync(opus, ct);
             reuniao.SubstituirAudio(info);

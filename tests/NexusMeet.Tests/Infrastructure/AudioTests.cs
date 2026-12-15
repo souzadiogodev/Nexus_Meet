@@ -164,8 +164,8 @@ public sealed class AudioTests : IDisposable
         var opus = Path.Combine(pasta, "audio.opus");
         var volta = Path.Combine(pasta, "volta.wav");
 
-        await CompressorOpus.ComprimirAsync(wav, opus, 24, ct);
-        await CompressorOpus.DescomprimirAsync(opus, volta, ct);
+        await new CompressorOpus(24).ComprimirAsync(wav, opus, ct);
+        await new CompressorOpus().DescomprimirAsync(opus, volta, ct);
 
         Assert.True(new FileInfo(opus).Length < new FileInfo(wav).Length / 8, "Opus deveria ser bem menor que o WAV");
         using var leitor = new WaveFileReader(volta);
@@ -196,7 +196,7 @@ public sealed class AudioTests : IDisposable
         var opus = Path.Combine(pasta, "ruim.opus");
         await File.WriteAllBytesAsync(opus, new byte[1000], ct);
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => CompressorOpus.DescomprimirAsync(opus, Path.Combine(pasta, "x.wav"), ct));
+        await Assert.ThrowsAsync<InvalidDataException>(() => new CompressorOpus().DescomprimirAsync(opus, Path.Combine(pasta, "x.wav"), ct));
     }
 
     [Fact]

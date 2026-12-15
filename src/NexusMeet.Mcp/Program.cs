@@ -32,7 +32,7 @@ builder.Services.AddOptions<OpcoesNexusMeet>()
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IRepositorioReunioes, RepositorioEmPastas>();
-builder.Services.AddSingleton<EditorFalantes>();
+builder.Services.AddSingleton<ILeitorTranscricao, LeitorTranscricaoJson>();
 builder.Services.AddSingleton<ConsultaReunioes>();
 
 builder.Services.AddMcpServer()

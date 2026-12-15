@@ -96,3 +96,20 @@ public interface IRepositorioReunioes
     /// <summary>Apaga a pasta inteira da reunião (RN08: gravação curta; RN22: pedido de exclusão).</summary>
     Task ExcluirAsync(Reuniao reuniao, CancellationToken ct);
 }
+
+/// <summary>Lê os segmentos já transcritos de uma reunião pronta.</summary>
+public interface ILeitorTranscricao
+{
+    Task<IReadOnlyList<Segmento>> LerAsync(Reuniao reuniao, CancellationToken ct);
+}
+
+/// <summary>Compressão do áudio da reunião (RN23) e o caminho de volta para reprocessar.</summary>
+public interface ICompressorAudio
+{
+    /// <summary>Extensão do arquivo comprimido, com ponto (ex.: ".opus").</summary>
+    string Extensao { get; }
+
+    Task ComprimirAsync(string wav, string destino, CancellationToken ct);
+
+    Task DescomprimirAsync(string origem, string wav, CancellationToken ct);
+}

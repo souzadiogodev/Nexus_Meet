@@ -17,7 +17,7 @@ public sealed record ResultadoAta(bool Sucesso, string Mensagem);
 /// </summary>
 public sealed partial class ServicoAta(
     IRepositorioReunioes repositorio,
-    EditorFalantes leitor,
+    ILeitorTranscricao leitor,
     IResumidor resumidor,
     IOptions<OpcoesNexusMeet> opcoes,
     ILogger<ServicoAta> log)
@@ -54,7 +54,7 @@ public sealed partial class ServicoAta(
 
         try
         {
-            var segmentos = await leitor.LerSegmentosAsync(reuniao, ct);
+            var segmentos = await leitor.LerAsync(reuniao, ct);
             if (segmentos.Count == 0)
             {
                 return new(false, "A transcrição está vazia.");

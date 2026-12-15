@@ -13,7 +13,9 @@ public sealed class JsonExportador(TimeProvider relogio) : IExportador
 {
     public const int VersaoAtual = 1;
 
-    public string NomeArquivo => "transcricao.json";
+    public const string Arquivo = "transcricao.json";
+
+    public string NomeArquivo => Arquivo;
 
     public async Task ExportarAsync(Reuniao reuniao, IReadOnlyList<Segmento> segmentos, string pasta, CancellationToken ct)
     {

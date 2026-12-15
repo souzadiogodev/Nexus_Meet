@@ -7,6 +7,8 @@ using NexusMeet.Infrastructure.Audio;
 using NexusMeet.Infrastructure.Configuracao;
 using Whisper.net;
 
+using NexusMeet.Infrastructure.Comum;
+
 namespace NexusMeet.Infrastructure.Transcricao;
 
 /// <summary>
@@ -19,8 +21,6 @@ namespace NexusMeet.Infrastructure.Transcricao;
 public sealed partial class WhisperTranscritor : ITranscritor, IDisposable
 {
     /// <summary>Pasta de temporários (dentro de %TEMP%, acessível só ao usuário). Apagada ao fim de cada canal.</summary>
-    public static readonly string PastaTemporariaRaiz = Path.Combine(Path.GetTempPath(), "NexusMeet");
-
     private readonly OpcoesWhisper opcoes;
     private readonly ILogger<WhisperTranscritor> log;
     private readonly string caminhoModelo;
@@ -33,7 +33,7 @@ public sealed partial class WhisperTranscritor : ITranscritor, IDisposable
         ArgumentNullException.ThrowIfNull(opcoes);
         this.opcoes = opcoes.Value.Whisper;
         this.log = log;
-        caminhoModelo = ResolverCaminho(this.opcoes.Modelo);
+        caminhoModelo = CaminhosApp.ResolverModelo(this.opcoes.Modelo);
     }
 
     public string Modelo => Path.GetFileNameWithoutExtension(caminhoModelo);
@@ -46,7 +46,7 @@ public sealed partial class WhisperTranscritor : ITranscritor, IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(caminhoAudio);
         ObjectDisposedException.ThrowIf(descartado, this);
 
-        var pasta = Directory.CreateDirectory(Path.Combine(PastaTemporariaRaiz, Guid.NewGuid().ToString("N"))).FullName;
+        var pasta = CaminhosApp.NovaPastaTemporaria();
         var segmentos = new List<Segmento>();
         var descartados = 0;
         var blocosSilenciosos = 0;
@@ -74,7 +74,7 @@ public sealed partial class WhisperTranscritor : ITranscritor, IDisposable
         }
         finally
         {
-            ApagarPasta(pasta);
+            CaminhosApp.ApagarPasta(pasta);
         }
 
         LogTranscrito(log, canal, segmentos.Count, descartados, blocosSilenciosos);
@@ -105,14 +105,6 @@ public sealed partial class WhisperTranscritor : ITranscritor, IDisposable
     }
 
     /// <summary>Apaga temporários deixados por uma execução interrompida (queda de energia, app encerrado).</summary>
-    public static void LimparTemporarios()
-    {
-        if (Directory.Exists(PastaTemporariaRaiz))
-        {
-            ApagarPasta(PastaTemporariaRaiz);
-        }
-    }
-
     public void Dispose()
     {
         if (descartado)
@@ -188,22 +180,6 @@ public sealed partial class WhisperTranscritor : ITranscritor, IDisposable
         LogModeloCarregado(log, Modelo);
         return fabrica;
     }
-
-    private static void ApagarPasta(string pasta)
-    {
-        try
-        {
-            Directory.Delete(pasta, recursive: true);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // Arquivo preso (antivírus, indexador): sobra é apagada por LimparTemporarios na próxima inicialização
-        }
-    }
-
-    /// <summary>Caminhos relativos partem da pasta do executável (docs/ARQUITETURA.md).</summary>
-    internal static string ResolverCaminho(string caminho) =>
-        Path.IsPathFullyQualified(caminho) ? caminho : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, caminho));
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Modelo carregado: {Modelo}")]
     private static partial void LogModeloCarregado(ILogger logger, string modelo);

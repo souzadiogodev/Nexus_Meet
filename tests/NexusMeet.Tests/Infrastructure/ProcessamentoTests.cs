@@ -74,7 +74,7 @@ public sealed class ProcessamentoTests : IDisposable
 
     private ProcessadorReuniao Processador(ITranscritor transcritor, IRepositorioReunioes? repositorio = null, IDiarizador? diarizador = null) =>
         new(repositorio ?? repo, transcritor, new AlinhadorPorTempo(),
-            [new MarkdownExportador(), new JsonExportador(TimeProvider.System)],
+            [new MarkdownExportador(), new JsonExportador(TimeProvider.System)], new CompressorOpus(),
             Options.Create(opcoes), TimeProvider.System, NullLogger<ProcessadorReuniao>.Instance, diarizador);
 
     private sealed class DiarizadorFalso(Func<IReadOnlyList<TrechoFalante>> acao, Dictionary<string, string>? nomes = null) : IDiarizador
@@ -121,7 +121,9 @@ public sealed class ProcessamentoTests : IDisposable
     }
 
     private EditorFalantes Editor() =>
-        new(repo, [new MarkdownExportador(), new JsonExportador(TimeProvider.System)], NullLogger<EditorFalantes>.Instance);
+        new(repo, Leitor(), [new MarkdownExportador(), new JsonExportador(TimeProvider.System)], NullLogger<EditorFalantes>.Instance);
+
+    private LeitorTranscricaoJson Leitor() => new(repo);
 
     private async Task<Reuniao> CriarProntaComFalanteAsync()
     {
@@ -136,7 +138,7 @@ public sealed class ProcessamentoTests : IDisposable
     {
         var r = await CriarProntaComFalanteAsync();
         var pasta = repo.ObterPasta(r);
-        var antes = await Editor().LerSegmentosAsync((await RelerAsync(r)), ct);
+        var antes = await Leitor().LerAsync((await RelerAsync(r)), ct);
 
         await Editor().RenomearAsync(r.Cliente, r.Id, new Dictionary<string, string?> { ["F1"] = "Ana" }, ct);
 
@@ -145,7 +147,7 @@ public sealed class ProcessamentoTests : IDisposable
         Assert.DoesNotContain("Falante 1", md, StringComparison.Ordinal);
         var relida = await RelerAsync(r);
         Assert.Equal("Ana", relida.Estado.Falantes["F1"]);
-        Assert.Equal(antes, await Editor().LerSegmentosAsync(relida, ct)); // tempos e textos não mudam
+        Assert.Equal(antes, await Leitor().LerAsync(relida, ct)); // tempos e textos não mudam
     }
 
     [Fact]
@@ -165,7 +167,7 @@ public sealed class ProcessamentoTests : IDisposable
         var texto = await File.ReadAllTextAsync(json, ct);
         await File.WriteAllTextAsync(json, texto.Replace("\"Sistema\"", "\"Hacker\"", StringComparison.Ordinal), ct);
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => Editor().LerSegmentosAsync(r, ct));
+        await Assert.ThrowsAsync<InvalidDataException>(() => Leitor().LerAsync(r, ct));
     }
 
     private ServicoRetencao Retencao(int dias, TimeProvider relogio) => new(
@@ -238,7 +240,7 @@ public sealed class ProcessamentoTests : IDisposable
         Assert.Equal("audio.wav", (await RelerAsync(r)).Estado.Audio!.Arquivo);
     }
 
-    private ConsultaReunioes Consulta() => new(repo, Editor());
+    private ConsultaReunioes Consulta() => new(repo, Leitor());
 
     [Fact]
     public async Task Consulta_lista_busca_sem_acento_e_obtem_texto()
@@ -303,7 +305,7 @@ public sealed class ProcessamentoTests : IDisposable
     }
 
     private ServicoAta Ata(IResumidor resumidor, bool ativa) => new(
-        repo, Editor(), resumidor,
+        repo, Leitor(), resumidor,
         Options.Create(new OpcoesNexusMeet { PastaRaiz = opcoes.PastaRaiz, Ata = { Ativa = ativa } }),
         NullLogger<ServicoAta>.Instance);
 

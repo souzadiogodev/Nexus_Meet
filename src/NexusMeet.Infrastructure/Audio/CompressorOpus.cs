@@ -2,6 +2,7 @@ using Concentus;
 using Concentus.Enums;
 using Concentus.Oggfile;
 using NAudio.Wave;
+using NexusMeet.Core.Abstractions;
 
 namespace NexusMeet.Infrastructure.Audio;
 
@@ -9,21 +10,25 @@ namespace NexusMeet.Infrastructure.Audio;
 /// Compressão opcional do áudio para Opus (Ogg). Voz a 24 kbps em estéreo ≈ 11 MB/h, contra ≈ 230 MB/h do WAV.
 /// Converte em fluxo, 1 s por vez: a memória não depende da duração. Implementação em C# puro (Concentus).
 /// </summary>
-public static class CompressorOpus
+public sealed class CompressorOpus(int kbps = 24) : ICompressorAudio
 {
-    public const string Extensao = ".opus";
+    public const string ExtensaoOpus = ".opus";
     private const int TaxaAmostragem = 16_000;
 
     /// <summary>Comprime um WAV 16 kHz (mono ou estéreo) para Opus.</summary>
-    public static async Task ComprimirAsync(string wav, string opus, int kbps, CancellationToken ct)
+    private readonly int kbps = Math.Clamp(kbps, 16, 64);
+
+    public string Extensao => ExtensaoOpus;
+
+    public async Task ComprimirAsync(string wav, string destino, CancellationToken ct)
     {
-        await Task.Run(() => Comprimir(wav, opus, kbps, ct), ct);
+        await Task.Run(() => Comprimir(wav, destino, kbps, ct), ct);
     }
 
     /// <summary>Descomprime um Opus para WAV PCM 16 kHz 16 bits (usado no reprocessamento).</summary>
-    public static async Task DescomprimirAsync(string opus, string wav, CancellationToken ct)
+    public async Task DescomprimirAsync(string origem, string wav, CancellationToken ct)
     {
-        await Task.Run(() => Descomprimir(opus, wav, ct), ct);
+        await Task.Run(() => Descomprimir(origem, wav, ct), ct);
     }
 
     private static void Comprimir(string wav, string opus, int kbps, CancellationToken ct)

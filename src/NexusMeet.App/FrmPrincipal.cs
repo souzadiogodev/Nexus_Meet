@@ -25,6 +25,7 @@ internal sealed partial class FrmPrincipal : Form
     private readonly IGravador gravador;
     private readonly FilaProcessamento fila;
     private readonly EditorFalantes editorFalantes;
+    private readonly ILeitorTranscricao leitor;
     private readonly RepositorioVozes vozes;
     private readonly ServicoAta ata;
     private readonly CadastroVozes? cadastroVozes;
@@ -51,7 +52,7 @@ internal sealed partial class FrmPrincipal : Form
     private bool saindo;
     private bool recarregando;
 
-    public FrmPrincipal(IRepositorioReunioes repositorio, IGravador gravador, FilaProcessamento fila, EditorFalantes editorFalantes,
+    public FrmPrincipal(IRepositorioReunioes repositorio, IGravador gravador, FilaProcessamento fila, EditorFalantes editorFalantes, ILeitorTranscricao leitor,
         RepositorioVozes vozes, CadastroVozes cadastroVozes, ServicoAta ata,
         IOptions<OpcoesNexusMeet> opcoes, ILogger<FrmPrincipal> log)
     {
@@ -60,6 +61,7 @@ internal sealed partial class FrmPrincipal : Form
         this.gravador = gravador;
         this.fila = fila;
         this.editorFalantes = editorFalantes;
+        this.leitor = leitor;
         this.vozes = vozes;
         this.ata = ata;
         var d = opcoes.Value.Diarizacao;
@@ -501,7 +503,7 @@ internal sealed partial class FrmPrincipal : Form
             return;
         }
 
-        using var tela = new FrmFalantes(editorFalantes, r, cadastroVozes);
+        using var tela = new FrmFalantes(editorFalantes, leitor, r, cadastroVozes);
         if (tela.ShowDialog(this) == DialogResult.OK)
         {
             await RecarregarAsync();

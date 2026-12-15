@@ -19,7 +19,7 @@ public sealed record PaginaTranscricao(ResumoReuniao Reuniao, string Texto, int 
 /// Consultas somente leitura sobre as reuniões (Fase 3: servidor MCP). Só devolve <b>texto</b>:
 /// nenhum caminho de arquivo nem áudio sai daqui (RN21). Todos os tamanhos de resposta são limitados.
 /// </summary>
-public sealed class ConsultaReunioes(IRepositorioReunioes repositorio, EditorFalantes leitor)
+public sealed class ConsultaReunioes(IRepositorioReunioes repositorio, ILeitorTranscricao leitor)
 {
     public const int LimiteMaximo = 100;
     public const int MaximoCaracteres = 100_000;
@@ -61,7 +61,7 @@ public sealed class ConsultaReunioes(IRepositorioReunioes repositorio, EditorFal
             IReadOnlyList<Segmento> segmentos;
             try
             {
-                segmentos = await leitor.LerSegmentosAsync(r, ct);
+                segmentos = await leitor.LerAsync(r, ct);
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
             {
@@ -96,7 +96,7 @@ public sealed class ConsultaReunioes(IRepositorioReunioes repositorio, EditorFal
             return new PaginaTranscricao(Resumir(r), $"(Transcrição ainda não disponível: {TextoStatus(r.Status)}.)", 0, null);
         }
 
-        var segmentos = await leitor.LerSegmentosAsync(r, ct);
+        var segmentos = await leitor.LerAsync(r, ct);
         maxCaracteres = Math.Clamp(maxCaracteres, 1_000, MaximoCaracteres);
         var i = Math.Clamp(aPartirDoSegmento, 0, segmentos.Count);
         var texto = new StringBuilder();

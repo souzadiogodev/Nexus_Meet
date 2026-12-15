@@ -62,7 +62,7 @@ public sealed partial class FilaProcessamento(
     {
         try
         {
-            Transcricao.WhisperTranscritor.LimparTemporarios();
+            Comum.CaminhosApp.LimparTemporarios();
             await processador.RecuperarAsync(stoppingToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)

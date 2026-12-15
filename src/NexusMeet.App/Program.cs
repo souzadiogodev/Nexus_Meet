@@ -106,6 +106,8 @@ internal static class Program
         s.AddSingleton<IExportador, JsonExportador>();
         s.AddSingleton<IExportador, MarkdownExportador>();
         s.AddSingleton(_ => new RepositorioVozes());
+        s.AddSingleton<ILeitorTranscricao, LeitorTranscricaoJson>();
+        s.AddSingleton<ICompressorAudio>(sp => new CompressorOpus(sp.GetRequiredService<IOptions<OpcoesNexusMeet>>().Value.Audio.KbpsOpus));
         s.AddSingleton<SherpaDiarizador>();
         s.AddSingleton<CadastroVozes>();
         s.AddSingleton<ProcessadorReuniao>(sp =>
@@ -116,7 +118,7 @@ internal static class Program
             IDiarizador? diarizador = d.Ativa && SherpaDiarizador.ModelosDisponiveis(d) ? sp.GetRequiredService<SherpaDiarizador>() : null;
             return new ProcessadorReuniao(
                 sp.GetRequiredService<IRepositorioReunioes>(), sp.GetRequiredService<ITranscritor>(), sp.GetRequiredService<IAlinhador>(),
-                sp.GetServices<IExportador>(), o, sp.GetRequiredService<TimeProvider>(),
+                sp.GetServices<IExportador>(), sp.GetRequiredService<ICompressorAudio>(), o, sp.GetRequiredService<TimeProvider>(),
                 sp.GetRequiredService<ILogger<ProcessadorReuniao>>(), diarizador);
         });
         s.AddSingleton<EditorFalantes>();

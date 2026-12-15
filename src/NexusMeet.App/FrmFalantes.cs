@@ -1,3 +1,4 @@
+using NexusMeet.Core.Abstractions;
 using System.Globalization;
 using NexusMeet.Core.Models;
 using NexusMeet.Core.Regras;
@@ -15,6 +16,7 @@ internal sealed class FrmFalantes : Form
     private const int TamanhoExemplo = 120;
 
     private readonly EditorFalantes editor;
+    private readonly ILeitorTranscricao leitor;
     private readonly CadastroVozes? cadastro;
     private readonly Reuniao reuniao;
     private readonly DataGridView grade = new()
@@ -32,10 +34,11 @@ internal sealed class FrmFalantes : Form
 
     private readonly Button btnSalvar = new() { Text = "Salvar", Width = 110, Height = 32 };
 
-    public FrmFalantes(EditorFalantes editor, Reuniao reuniao, CadastroVozes? cadastro)
+    public FrmFalantes(EditorFalantes editor, ILeitorTranscricao leitor, Reuniao reuniao, CadastroVozes? cadastro)
     {
         ArgumentNullException.ThrowIfNull(reuniao);
         this.editor = editor;
+        this.leitor = leitor;
         this.cadastro = cadastro;
         this.reuniao = reuniao;
 
@@ -90,7 +93,7 @@ internal sealed class FrmFalantes : Form
         base.OnLoad(e);
         try
         {
-            var segmentos = await editor.LerSegmentosAsync(reuniao, CancellationToken.None);
+            var segmentos = await leitor.LerAsync(reuniao, CancellationToken.None);
             foreach (var (id, nome) in reuniao.Estado.Falantes.OrderBy(f => Ordem(f.Key)))
             {
                 var exemplo = segmentos.Where(s => s.FalanteId == id).MaxBy(s => s.Texto.Length)?.Texto ?? "";

@@ -9,6 +9,8 @@ using NexusMeet.Infrastructure.Configuracao;
 using NexusMeet.Infrastructure.Transcricao;
 using SherpaOnnx;
 
+using NexusMeet.Infrastructure.Comum;
+
 namespace NexusMeet.Infrastructure.Diarizacao;
 
 /// <summary>
@@ -31,8 +33,8 @@ public sealed partial class SherpaDiarizador(IOptions<OpcoesNexusMeet> opcoes, I
     public static bool ModelosDisponiveis(OpcoesDiarizacao config)
     {
         ArgumentNullException.ThrowIfNull(config);
-        return File.Exists(WhisperTranscritor.ResolverCaminho(config.ModeloSegmentacao))
-            && File.Exists(WhisperTranscritor.ResolverCaminho(config.ModeloEmbedding));
+        return File.Exists(CaminhosApp.ResolverModelo(config.ModeloSegmentacao))
+            && File.Exists(CaminhosApp.ResolverModelo(config.ModeloEmbedding));
     }
 
     public Task<ResultadoDiarizacao> DiarizarAsync(string caminhoAudio, Canal canal, CancellationToken ct)
@@ -56,7 +58,7 @@ public sealed partial class SherpaDiarizador(IOptions<OpcoesNexusMeet> opcoes, I
         var lista = trechos.ToList();
         return Task.Run(() =>
         {
-            var embedding = WhisperTranscritor.ResolverCaminho(config.ModeloEmbedding);
+            var embedding = CaminhosApp.ResolverModelo(config.ModeloEmbedding);
             ConferirModelo(embedding, config.Sha256Embedding);
             using var extrator = new SpeakerEmbeddingExtractor(new SpeakerEmbeddingExtractorConfig { Model = embedding, NumThreads = 2 });
             using var fluxo = extrator.CreateStream();
@@ -101,8 +103,8 @@ public sealed partial class SherpaDiarizador(IOptions<OpcoesNexusMeet> opcoes, I
 
     private ResultadoDiarizacao Diarizar(string caminhoAudio, Canal canal, CancellationToken ct)
     {
-        var segmentacao = WhisperTranscritor.ResolverCaminho(config.ModeloSegmentacao);
-        var embedding = WhisperTranscritor.ResolverCaminho(config.ModeloEmbedding);
+        var segmentacao = CaminhosApp.ResolverModelo(config.ModeloSegmentacao);
+        var embedding = CaminhosApp.ResolverModelo(config.ModeloEmbedding);
         ConferirModelo(segmentacao, config.Sha256Segmentacao);
         ConferirModelo(embedding, config.Sha256Embedding);
 
@@ -124,7 +126,7 @@ public sealed partial class SherpaDiarizador(IOptions<OpcoesNexusMeet> opcoes, I
 
         var globais = new List<VozGlobal>();
         var trechos = new List<TrechoFalante>();
-        var pasta = Directory.CreateDirectory(Path.Combine(WhisperTranscritor.PastaTemporariaRaiz, Guid.NewGuid().ToString("N"))).FullName;
+        var pasta = CaminhosApp.NovaPastaTemporaria();
         try
         {
             var tamanho = TimeSpan.FromMinutes(Math.Clamp(config.MinutosPorBloco, 1, 30));
