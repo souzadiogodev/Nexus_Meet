@@ -8,6 +8,7 @@ using NexusMeet.Infrastructure.Alinhamento;
 using NexusMeet.Infrastructure.Audio;
 using NexusMeet.Infrastructure.Configuracao;
 using NexusMeet.Infrastructure.Exportacao;
+using NexusMeet.Infrastructure.Consulta;
 using NexusMeet.Infrastructure.Persistencia;
 using NexusMeet.Infrastructure.Processamento;
 
@@ -216,6 +217,59 @@ public sealed class ProcessamentoTests : IDisposable
         var r = await CriarGravadaAsync();
         await Processador(TranscritorFalso.ComFala()).ProcessarAsync(r, ct);
         Assert.Equal("audio.wav", (await RelerAsync(r)).Estado.Audio!.Arquivo);
+    }
+
+    private ConsultaReunioes Consulta() => new(repo, Editor());
+
+    [Fact]
+    public async Task Consulta_lista_busca_sem_acento_e_obtem_texto()
+    {
+        var pronta = await CriarProntaComFalanteAsync();
+        await CriarGravadaAsync("Ainda na fila");
+
+        var lista = await Consulta().ListarAsync(null, null, null, 10, ct);
+        var busca = await Consulta().BuscarAsync("TUDO CERTO", null, 10, ct); // ignora maiúsculas
+        var pagina = await Consulta().ObterAsync(pronta.Cliente, pronta.Id, 0, 40_000, ct);
+
+        Assert.Equal(2, lista.Count);
+        Assert.All(busca, o => Assert.Equal(pronta.Id, o.ReuniaoId)); // só reuniões prontas entram na busca
+        Assert.NotEmpty(busca);
+        Assert.NotNull(pagina);
+        Assert.Contains("Falante 1:", pagina.Texto, StringComparison.Ordinal);
+        Assert.Null(pagina.ProximoSegmento);
+        Assert.DoesNotContain(opcoes.PastaRaiz, System.Text.Json.JsonSerializer.Serialize(pagina), StringComparison.OrdinalIgnoreCase); // sem caminhos (RN21)
+    }
+
+    [Fact]
+    public async Task Consulta_pagina_reuniao_longa()
+    {
+        var r = await CriarGravadaAsync();
+        var muitos = new TranscritorFalso((canal, _) => Task.FromResult<IReadOnlyList<Segmento>>(canal == Canal.Sistema
+            ? [.. Enumerable.Range(0, 300).Select(i => new Segmento(TimeSpan.FromSeconds(i * 3), TimeSpan.FromSeconds((i * 3) + 2), Canal.Sistema, $"Fala {i} " + new string('x', 50)))]
+            : []));
+        await Processador(muitos).ProcessarAsync(r, ct);
+
+        var textos = new List<string>();
+        int? proximo = 0;
+        while (proximo is { } p)
+        {
+            var pagina = (await Consulta().ObterAsync(r.Cliente, r.Id, p, 1_000, ct))!;
+            Assert.True(pagina.Texto.Length <= 1_000);
+            textos.Add(pagina.Texto);
+            proximo = pagina.ProximoSegmento;
+        }
+
+        var tudo = string.Concat(textos);
+        Assert.True(textos.Count > 10);
+        Assert.Contains("Fala 0 ", tudo, StringComparison.Ordinal);
+        Assert.Contains("Fala 299 ", tudo, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Consulta_recusa_busca_curta_e_reuniao_inexistente()
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() => Consulta().BuscarAsync("a", null, 10, ct));
+        Assert.Null(await Consulta().ObterAsync("Construtora Alfa", "2026-01-01_0000_nao-existe", 0, 40_000, ct));
     }
 
     [Fact]
