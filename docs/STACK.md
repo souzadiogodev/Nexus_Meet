@@ -14,12 +14,14 @@
 | `NAudio` | Gravação: `WasapiCapture` (mic) + `WasapiLoopbackCapture` (sistema) | 1 |
 | `Whisper.net` + `Whisper.net.Runtime` | Transcrição local (whisper.cpp) | 1 |
 | `Whisper.net.Runtime.Cuda` | Opcional: GPU NVIDIA no PC | 1+ |
-| `Microsoft.Extensions.Hosting` | DI, config, `BackgroundService` da fila | 1 |
+| `Microsoft.Extensions.Hosting` / `Logging` / `Options` (10.0.x) | DI, config, log, `BackgroundService` da fila | 1 |
 | `System.Text.Json` | meta.json / transcricao.json | 1 |
 | `Serilog.Extensions.Hosting` + `Serilog.Sinks.File` | Log em arquivo | 1 |
 | `org.k2fsa.sherpa.onnx` | Diarização (quem está falando) | 2 |
 | `ModelContextProtocol` | Servidor MCP próprio | 3 |
-| `xunit` + `FluentAssertions` | Testes | 1 |
+| `xunit.v3` (com `Assert`) | Testes, no Microsoft.Testing.Platform (`global.json`) | 1 |
+
+> **FluentAssertions não é usado:** a versão 8 passou a ter licença comercial (Xceed), um risco se o Nexus Meet virar produto.
 
 > Confira as versões atuais no NuGet antes de instalar. Os nomes dos pacotes do sherpa-onnx e do MCP podem mudar.
 

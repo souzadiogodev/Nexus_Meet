@@ -56,6 +56,13 @@ tools/
 models/                      Modelos Whisper/sherpa (local, fora do git)
 ```
 
+## Comandos
+
+```
+dotnet build              # compila (warnings são tratados como erro)
+dotnet test               # roda os testes
+```
+
 ## Requisitos
 
 - Windows 10/11 x64
@@ -64,9 +71,11 @@ models/                      Modelos Whisper/sherpa (local, fora do git)
 
 ## Status
 
-🚧 Fase 0 (validação): em andamento. Consoles de transcrição e de gravação prontos; faltam as medições com áudio real. Ver [docs/ROADMAP.md](docs/ROADMAP.md).
+🚧 **Fase 0** (validação): consoles prontos; faltam as medições com áudio real.  
+🚧 **Fase 1** (MVP): Core, persistência, exportadores e alinhador prontos e testados; faltam gravador, transcritor, fila e tela. Ver [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ### Últimas atualizações
+- Fase 1: domínio com regras de negócio, `RepositorioEmPastas` (escrita atômica, proteção contra path traversal), exportadores Markdown/JSON, alinhador com filtro de eco e de `[MÚSICA]`; 54 testes automatizados.
 - Fase 0: console `ValidacaoGravacao` grava mic + áudio do sistema e mede buracos do loopback, drift e eco.
 - Fase 0: console `ValidacaoWhisper` transcreve áudio em PT-BR e mede o tempo (Whisper.net 1.9, .NET 10).
 - Política de segurança (`SECURITY.md`) e `.gitignore` reforçado contra vazamento de segredos e dados.

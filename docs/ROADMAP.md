@@ -11,13 +11,13 @@ Regra: cada fase precisa ser **usável sozinha** antes de ir para a próxima.
 
 ## Fase 1: MVP (gravar + transcrever)
 - [ ] Criar a solução e os projetos (Core, Infrastructure, App, Tests) + `Directory.Build.props` (nullable, warnings como erro)
-- [ ] Models e interfaces no Core
+- [x] Models e interfaces no Core (regras de negócio na entidade `Reuniao`)
 - [ ] `GravadorNAudio`: mic + loopback em 2 canais, resample 48k→16 kHz, preencher silêncio do loopback
 - [ ] Impedir suspensão durante a gravação; ícone na bandeja + nível de áudio
 - [ ] `WhisperTranscritor`: transcrever por canal com timestamps, com VAD
-- [ ] `AlinhadorPorTempo` simples: canal 1 = `NomeUsuario`, canal 2 = "Outros", deduplicar eco
-- [ ] `MarkdownExportador` + `JsonExportador`
-- [ ] `RepositorioEmPastas` + `meta.json` (versão, status, consentimento, hash do áudio), escrita atômica, slug da pasta
+- [x] `AlinhadorPorTempo` simples: canal 1 = `NomeUsuario`, canal 2 = "Outros", deduplicar eco, filtrar `[MÚSICA]`
+- [x] `MarkdownExportador` + `JsonExportador`
+- [x] `RepositorioEmPastas` + `meta.json` (versão, status, consentimento, hash do áudio), escrita atômica, slug da pasta, proteção contra path traversal
 - [ ] Recuperação ao abrir (reuniões presas em `Gravando`/`Processando`)
 - [ ] `FilaProcessamento` (BackgroundService), com até 3 tentativas
 - [ ] Tela: Cliente (com cliente novo), Título, checkbox de consentimento, Gravar/Parar, lista com status, reprocessar

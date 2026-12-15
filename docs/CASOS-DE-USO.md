@@ -159,9 +159,9 @@ sequenceDiagram
     participant A as IAlinhador
     participant E as IExportador
 
-    Fila->>Repo: ListarAsync(status = Gravado)
-    Fila->>Repo: TentarReservarAsync(id, maquina)
-    Repo-->>Fila: reservada
+    Fila->>Repo: ListarAsync()
+    Fila->>Fila: Reuniao.Reservar(maquina) · RN10
+    Fila->>Repo: SalvarAsync(Processando)
     loop canal 1 e canal 2
         Fila->>T: TranscreverAsync(audio, canal)
         T-->>Fila: segmentos
@@ -173,7 +173,7 @@ sequenceDiagram
     Fila->>A: Alinhar(segmentos, trechos)
     A-->>Fila: segmentos com falante
     Fila->>E: ExportarAsync (.json e .md)
-    Fila->>Repo: SalvarMetaAsync(status = Pronto)
+    Fila->>Repo: SalvarAsync(status = Pronto)
 ```
 
 ---

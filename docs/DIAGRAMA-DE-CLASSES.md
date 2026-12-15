@@ -111,9 +111,9 @@ classDiagram
     class IGravador {
         <<interface>>
         +bool Gravando
-        +event NivelAudioAlterado
-        +IniciarAsync(Reuniao r, string pasta, CancellationToken ct) Task
-        +PararAsync() Task~InfoAudio~
+        +event NiveisAlterados
+        +IniciarAsync(string caminhoAudio, CancellationToken ct) Task
+        +PararAsync(CancellationToken ct) Task~ResultadoGravacao~
     }
     class ITranscritor {
         <<interface>>
@@ -134,12 +134,12 @@ classDiagram
     }
     class IRepositorioReunioes {
         <<interface>>
-        +CriarAsync(Reuniao r) Task~string~
-        +ObterAsync(string id) Task~Reuniao~
-        +ListarAsync(string cliente, StatusReuniao status) Task~IReadOnlyList~Reuniao~~
-        +SalvarMetaAsync(Reuniao r) Task
-        +TentarReservarAsync(string id, string maquina) Task~bool~
-        +ObterPasta(string id) string
+        +CriarAsync(string cliente, string titulo, bool consentimento, CancellationToken ct) Task~Reuniao~
+        +ObterAsync(string cliente, string id, CancellationToken ct) Task~Reuniao~
+        +ListarAsync(string cliente, CancellationToken ct) Task~IReadOnlyList~Reuniao~~
+        +ListarClientesAsync(CancellationToken ct) Task~IReadOnlyList~string~~
+        +SalvarAsync(Reuniao r, CancellationToken ct) Task
+        +ObterPasta(Reuniao r) string
     }
 
     class GravadorNAudio
