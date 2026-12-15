@@ -16,7 +16,8 @@ namespace NexusMeet.Infrastructure.Transcricao;
 /// <para>Memória: o canal é processado em blocos (padrão 10 min) gravados em arquivos temporários,
 /// então o consumo não cresce com a duração da reunião (≈ 40 MB de áudio por vez + o modelo).</para>
 /// <para>Alucinações (confirmadas na Fase 0): blocos em silêncio não vão para o Whisper e
-/// segmentos com alta probabilidade de "sem fala" são descartados.</para>
+/// segmentos com alta probabilidade de "sem fala" são descartados. A decodificação usa beam search
+/// para evitar loops de repetição (ver <see cref="DecodificacaoWhisper"/>).</para>
 /// </summary>
 public sealed partial class WhisperTranscritor : ITranscritor, IDisposable
 {
@@ -128,6 +129,7 @@ public sealed partial class WhisperTranscritor : ITranscritor, IDisposable
                 .WithLanguage(opcoes.Idioma)
                 .WithThreads(opcoes.Threads > 0 ? opcoes.Threads : Environment.ProcessorCount)
                 .WithNoSpeechThreshold(opcoes.LimiteSemFala)
+                .ComFeixe(opcoes.TamanhoFeixe)
                 .Build();
 
             await using var fluxo = new FileStream(bloco.Arquivo, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.SequentialScan);

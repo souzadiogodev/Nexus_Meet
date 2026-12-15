@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using NexusMeet.Infrastructure.Audio;
+using NexusMeet.Infrastructure.Transcricao;
 using NexusMeet.Tools.ValidacaoWhisper;
 using Whisper.net;
 
@@ -59,7 +60,8 @@ try
     var tempoConversao = relogio.Elapsed;
     Console.WriteLine($"Áudio   : {opcoes.Audio.Name} · {duracao:hh\\:mm\\:ss} · {canais} canal(is)"
         + (opcoes.Canal is null ? string.Empty : $" · usando canal {opcoes.Canal}"));
-    Console.WriteLine($"Threads : {opcoes.Threads} · Idioma: {opcoes.Idioma}");
+    Console.WriteLine($"Threads : {opcoes.Threads} · Idioma: {opcoes.Idioma} · Decodificação: "
+        + (opcoes.Feixe > 1 ? $"beam search ({opcoes.Feixe})" : "greedy"));
     Console.WriteLine();
 
     // 3. Carregamento do modelo
@@ -68,6 +70,7 @@ try
     await using var processador = fabrica.CreateBuilder()
         .WithLanguage(opcoes.Idioma)
         .WithThreads(opcoes.Threads)
+        .ComFeixe(opcoes.Feixe)
         .Build();
     var tempoCarga = relogio.Elapsed;
 

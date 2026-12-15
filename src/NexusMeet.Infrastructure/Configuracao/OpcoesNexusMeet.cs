@@ -57,7 +57,7 @@ public sealed class OpcoesAudio
 
 public sealed class OpcoesWhisper
 {
-    public string Modelo { get; set; } = "models/ggml-small.bin";
+    public string Modelo { get; set; } = "models/ggml-medium.bin";
 
     public string Idioma { get; set; } = "pt";
 
@@ -74,6 +74,9 @@ public sealed class OpcoesWhisper
 
     /// <summary>Tamanho dos blocos enviados ao Whisper (1–30 min). Limita a memória usada.</summary>
     public int MinutosPorBloco { get; set; } = 10;
+
+    /// <summary>Hipóteses do beam search (1–8). 1 = greedy, que pode entrar em loop de repetição (Fase 0).</summary>
+    public int TamanhoFeixe { get; set; } = Transcricao.DecodificacaoWhisper.FeixePadrao;
 }
 
 /// <summary>Fase 2: quem está falando no canal do sistema (sherpa-onnx).</summary>
