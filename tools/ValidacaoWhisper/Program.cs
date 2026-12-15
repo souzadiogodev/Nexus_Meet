@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using NexusMeet.Infrastructure.Audio;
 using NexusMeet.Tools.ValidacaoWhisper;
 using Whisper.net;
 

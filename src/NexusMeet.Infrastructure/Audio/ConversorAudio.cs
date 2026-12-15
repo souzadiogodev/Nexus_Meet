@@ -1,10 +1,10 @@
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 
-namespace NexusMeet.Tools.ValidacaoWhisper;
+namespace NexusMeet.Infrastructure.Audio;
 
 /// <summary>Converte qualquer áudio suportado para WAV PCM 16 kHz, 16 bits, mono (formato exigido pelo Whisper).</summary>
-internal static class ConversorAudio
+public static class ConversorAudio
 {
     public const int TaxaWhisper = 16_000;
 

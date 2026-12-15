@@ -2,13 +2,13 @@ using NAudio.CoreAudioApi;
 using NAudio.Dsp;
 using NAudio.Wave;
 
-namespace NexusMeet.Tools.ValidacaoGravacao;
+namespace NexusMeet.Infrastructure.Audio;
 
 /// <summary>
 /// Uma fonte WASAPI (microfone ou loopback) convertida em tempo real para mono 16 kHz float.
 /// As amostras ficam num buffer até o gravador consumir.
 /// </summary>
-internal sealed class FonteCaptura : IDisposable
+public sealed class FonteCaptura : IFonteAmostras, IDisposable
 {
     private const int LimiteBufferSegundos = 30;
 
@@ -136,7 +136,7 @@ internal sealed class FonteCaptura : IDisposable
     }
 
     /// <summary>Converte o buffer do dispositivo (float 32 ou PCM 16/24/32, N canais) em mono float.</summary>
-    internal static float[] DecodificarMono(ReadOnlySpan<byte> dados, WaveFormat formato)
+    public static float[] DecodificarMono(ReadOnlySpan<byte> dados, WaveFormat formato)
     {
         var canais = formato.Channels;
         var bytesPorAmostra = formato.BitsPerSample / 8;

@@ -8,7 +8,7 @@ using System.Globalization;
 using System.Text;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
-using NexusMeet.Tools.ValidacaoGravacao;
+using NexusMeet.Infrastructure.Audio;
 
 Console.OutputEncoding = Encoding.UTF8;
 var cultura = CultureInfo.GetCultureInfo("pt-BR");
