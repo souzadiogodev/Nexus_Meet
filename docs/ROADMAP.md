@@ -7,7 +7,7 @@ Regra: cada fase precisa ser **usável sozinha** antes de ir para a próxima.
 - [ ] Medir no notebook e no PC: tempo para 10 min de áudio com `small` e `medium`
 - [ ] Decidir o modelo padrão de cada máquina
 - [ ] Testar alucinação em trechos de silêncio, com e sem VAD
-- [ ] Gravar 5 min com NAudio (mic + loopback) e verificar: buracos do loopback no silêncio, eco sem fone e sincronia entre os canais
+- [ ] Gravar 5 min com NAudio (console `tools/ValidacaoGravacao` pronto; teste de 1 min ok) (mic + loopback) e verificar: buracos do loopback no silêncio, eco sem fone e sincronia entre os canais
 
 ## Fase 1: MVP (gravar + transcrever)
 - [ ] Criar a solução e os projetos (Core, Infrastructure, App, Tests) + `Directory.Build.props` (nullable, warnings como erro)

@@ -85,7 +85,7 @@ Dependências: `App → Infrastructure → Core`, `Mcp → Infrastructure → Co
 | Loopback mudo no silêncio | Preencher com silêncio pelo relógio do mic |
 | Drift entre mic e saída (relógios diferentes) | Ressincronizar pelo total de amostras esperado; validar em reunião de 1h+ |
 | Eco sem fone de ouvido | Recomendar fone; deduplicação no alinhador |
-| Alucinação do Whisper em silêncio | VAD antes da transcrição |
+| Alucinação do Whisper em silêncio | VAD antes da transcrição + descartar segmentos só com marcações (`[MÚSICA]`, `[Música]`), confirmado na Fase 0 |
 | Espaço em disco | 16 kHz × 2 canais × 16 bits ≈ **230 MB/h** |
 
 ## Nome da pasta da reunião
