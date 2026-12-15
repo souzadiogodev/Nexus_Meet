@@ -60,6 +60,24 @@ public class AlinhadorPorTempoTests
     }
 
     [Fact]
+    public void Reuniao_longa_alinha_rapido()
+    {
+        // ~4 h com uma fala a cada 2 s em cada canal: antes era O(n²) comparações de Levenshtein
+        var segmentos = new List<Segmento>();
+        for (var i = 0; i < 7_200; i++)
+        {
+            segmentos.Add(S(i * 2, Canal.Microfone, $"Fala número {i} do microfone sobre o cronograma"));
+            segmentos.Add(S((i * 2) + 1, Canal.Sistema, $"Resposta {i} do participante remoto sobre o ponto"));
+        }
+
+        var relogio = System.Diagnostics.Stopwatch.StartNew();
+        var r = alinhador.Alinhar(segmentos, []);
+
+        Assert.Equal(segmentos.Count, r.Count);
+        Assert.True(relogio.Elapsed < TimeSpan.FromSeconds(5), $"Demorou {relogio.Elapsed}");
+    }
+
+    [Fact]
     public void Fase2_usa_falante_de_maior_sobreposicao_RN14()
     {
         var trechos = new[]

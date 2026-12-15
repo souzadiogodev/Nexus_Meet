@@ -1,0 +1,253 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using NAudio.Wave;
+using NexusMeet.Core.Abstractions;
+using NexusMeet.Core.Models;
+using NexusMeet.Infrastructure.Alinhamento;
+using NexusMeet.Infrastructure.Audio;
+using NexusMeet.Infrastructure.Configuracao;
+using NexusMeet.Infrastructure.Exportacao;
+using NexusMeet.Infrastructure.Persistencia;
+using NexusMeet.Infrastructure.Processamento;
+
+namespace NexusMeet.Tests.Infrastructure;
+
+public sealed class ProcessamentoTests : IDisposable
+{
+    private const string EstaMaquina = "pc-teste";
+    private readonly string raiz = Directory.CreateTempSubdirectory("nexusmeet-proc-").FullName;
+    private readonly CancellationToken ct = TestContext.Current.CancellationToken;
+    private readonly OpcoesNexusMeet opcoes;
+    private readonly RepositorioEmPastas repo;
+
+    public ProcessamentoTests()
+    {
+        opcoes = new OpcoesNexusMeet
+        {
+            PastaRaiz = raiz,
+            NomeMaquina = EstaMaquina,
+            NomeUsuario = "Ana",
+            Processamento = { SegundosConfirmacaoReserva = 0, MaxTentativas = 3 },
+        };
+        repo = new RepositorioEmPastas(Options.Create(opcoes), TimeProvider.System, NullLogger<RepositorioEmPastas>.Instance);
+    }
+
+    public void Dispose() => Directory.Delete(raiz, recursive: true);
+
+    private sealed class TranscritorFalso(Func<Canal, CancellationToken, Task<IReadOnlyList<Segmento>>> acao) : ITranscritor
+    {
+        public string Modelo => "modelo-falso";
+
+        public int Liberacoes { get; private set; }
+
+        public Task<IReadOnlyList<Segmento>> TranscreverAsync(string caminhoAudio, Canal canal, CancellationToken ct) => acao(canal, ct);
+
+        public void LiberarRecursos() => Liberacoes++;
+
+        public static TranscritorFalso ComFala() => new((canal, _) => Task.FromResult<IReadOnlyList<Segmento>>(
+            canal == Canal.Microfone
+                ? [new Segmento(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3), canal, "Bom dia.")]
+                : [new Segmento(TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(6), canal, "Bom dia, tudo certo?"), new Segmento(TimeSpan.FromSeconds(7), TimeSpan.FromSeconds(8), canal, "[MÚSICA]")]));
+    }
+
+    /// <summary>Simula outra máquina que reservou a mesma reunião pelo sync.</summary>
+    private sealed class RepositorioComConcorrente(IRepositorioReunioes interno) : IRepositorioReunioes
+    {
+        public Task<Reuniao> CriarAsync(string cliente, string titulo, bool consentimento, CancellationToken ct) => interno.CriarAsync(cliente, titulo, consentimento, ct);
+
+        public async Task<Reuniao?> ObterAsync(string cliente, string id, CancellationToken ct) =>
+            await interno.ObterAsync(cliente, id, ct) is { } r ? Reuniao.Restaurar(r.Estado with { Maquina = "notebook-01" }) : null;
+
+        public Task<IReadOnlyList<Reuniao>> ListarAsync(string? cliente, CancellationToken ct) => interno.ListarAsync(cliente, ct);
+
+        public Task<IReadOnlyList<string>> ListarClientesAsync(CancellationToken ct) => interno.ListarClientesAsync(ct);
+
+        public Task SalvarAsync(Reuniao reuniao, CancellationToken ct) => interno.SalvarAsync(reuniao, ct);
+
+        public string ObterPasta(Reuniao reuniao) => interno.ObterPasta(reuniao);
+    }
+
+    private ProcessadorReuniao Processador(ITranscritor transcritor, IRepositorioReunioes? repositorio = null) =>
+        new(repositorio ?? repo, transcritor, new AlinhadorPorTempo(),
+            [new MarkdownExportador(), new JsonExportador(TimeProvider.System)],
+            Options.Create(opcoes), TimeProvider.System, NullLogger<ProcessadorReuniao>.Instance);
+
+    private async Task<Reuniao> CriarGravadaAsync(string titulo = "Reunião de teste")
+    {
+        var r = await repo.CriarAsync("Construtora Alfa", titulo, true, ct);
+        var audio = Path.Combine(repo.ObterPasta(r), "audio.wav");
+        CriarWav(audio);
+        r.MarcarGravado(await ArquivoWav.CalcularInfoAsync(audio, ct), TimeSpan.FromSeconds(1), TipoReuniao.Online);
+        await repo.SalvarAsync(r, ct);
+        return r;
+    }
+
+    private async Task<Reuniao> RelerAsync(Reuniao r) => (await repo.ObterAsync(r.Cliente, r.Id, ct))!;
+
+    [Fact]
+    public async Task Processa_ate_Pronto_e_exporta()
+    {
+        var r = await CriarGravadaAsync();
+
+        var resultado = await Processador(TranscritorFalso.ComFala()).ProcessarAsync(r, ct);
+
+        Assert.Equal(ResultadoProcessamento.Pronto, resultado);
+        var lida = await RelerAsync(r);
+        Assert.Equal(StatusReuniao.Pronto, lida.Status);
+        Assert.Equal("modelo-falso", lida.Estado.ModeloWhisper);
+        Assert.Equal("Ana", lida.NomeDoFalante(Falantes.Microfone));
+
+        var md = await File.ReadAllTextAsync(Path.Combine(repo.ObterPasta(r), "transcricao.md"), ct);
+        Assert.Contains("**Ana:** Bom dia.", md, StringComparison.Ordinal);
+        Assert.Contains("**Outros:** Bom dia, tudo certo?", md, StringComparison.Ordinal);
+        Assert.DoesNotContain("MÚSICA", md, StringComparison.Ordinal);
+        Assert.True(File.Exists(Path.Combine(repo.ObterPasta(r), "transcricao.json")));
+    }
+
+    [Fact]
+    public async Task Audio_diferente_do_meta_aguarda_sync_RN09()
+    {
+        var r = await CriarGravadaAsync();
+        await File.AppendAllTextAsync(Path.Combine(repo.ObterPasta(r), "audio.wav"), "x", ct);
+
+        var resultado = await Processador(TranscritorFalso.ComFala()).ProcessarAsync(r, ct);
+
+        Assert.Equal(ResultadoProcessamento.IgnoradaAudioIncompleto, resultado);
+        Assert.Equal(StatusReuniao.Gravado, (await RelerAsync(r)).Status);
+    }
+
+    [Fact]
+    public async Task Desiste_se_outra_maquina_reservou_RN10()
+    {
+        var r = await CriarGravadaAsync();
+        var transcreveu = false;
+        var transcritor = new TranscritorFalso((_, _) =>
+        {
+            transcreveu = true;
+            return Task.FromResult<IReadOnlyList<Segmento>>([]);
+        });
+
+        var resultado = await Processador(transcritor, new RepositorioComConcorrente(repo)).ProcessarAsync(r, ct);
+
+        Assert.Equal(ResultadoProcessamento.IgnoradaReservadaPorOutraMaquina, resultado);
+        Assert.False(transcreveu);
+    }
+
+    [Fact]
+    public async Task Falha_volta_para_fila_e_depois_vira_Erro_RN13()
+    {
+        opcoes.Processamento.MaxTentativas = 2;
+        var r = await CriarGravadaAsync();
+        var falha = new TranscritorFalso((_, _) => throw new IOException("disco cheio"));
+        var processador = Processador(falha);
+
+        Assert.Equal(ResultadoProcessamento.FalhaComNovaTentativa, await processador.ProcessarAsync(await RelerAsync(r), ct));
+        var depois1 = await RelerAsync(r);
+        Assert.Equal((StatusReuniao.Gravado, 1), (depois1.Status, depois1.Estado.Tentativas));
+
+        Assert.Equal(ResultadoProcessamento.Erro, await processador.ProcessarAsync(depois1, ct));
+        var depois2 = await RelerAsync(r);
+        Assert.Equal(StatusReuniao.Erro, depois2.Status);
+        Assert.Equal("disco cheio", depois2.Estado.Erro);
+    }
+
+    [Fact]
+    public async Task Excecao_inesperada_nao_derruba_e_nao_vaza_caminho()
+    {
+        var r = await CriarGravadaAsync();
+        var caminhoPessoal = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documentos", "x.bin");
+        var falha = new TranscritorFalso((_, _) => throw new ArithmeticException($"falha nativa ao ler {caminhoPessoal}"));
+
+        var resultado = await Processador(falha).ProcessarAsync(r, ct);
+
+        Assert.Equal(ResultadoProcessamento.FalhaComNovaTentativa, resultado);
+        var erro = (await RelerAsync(r)).Estado.Erro!;
+        Assert.Contains("%USERPROFILE%", erro, StringComparison.Ordinal);
+        Assert.DoesNotContain(Environment.UserName, erro, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Cancelamento_devolve_para_a_fila_sem_contar_falha()
+    {
+        var r = await CriarGravadaAsync();
+        using var cancelar = new CancellationTokenSource();
+        var lento = new TranscritorFalso(async (_, token) =>
+        {
+            await cancelar.CancelAsync();
+            await Task.Delay(Timeout.Infinite, token);
+            return [];
+        });
+
+        var resultado = await Processador(lento).ProcessarAsync(r, cancelar.Token);
+
+        Assert.Equal(ResultadoProcessamento.Interrompida, resultado);
+        var lida = await RelerAsync(r);
+        Assert.Equal((StatusReuniao.Gravado, 0), (lida.Status, lida.Estado.Tentativas));
+    }
+
+    [Fact]
+    public async Task Recupera_gravacao_e_processamento_interrompidos_UC06()
+    {
+        // Gravação interrompida com áudio (cabeçalho zerado)
+        var gravando = await repo.CriarAsync("NSI", "Gravação interrompida", true, ct);
+        var audio = Path.Combine(repo.ObterPasta(gravando), "audio.wav");
+        CriarWav(audio);
+        await using (var f = new FileStream(audio, FileMode.Open, FileAccess.Write))
+        {
+            f.Position = 40;
+            f.Write(new byte[4]);
+        }
+
+        // Gravação interrompida sem áudio
+        var semAudio = await repo.CriarAsync("NSI", "Sem áudio", true, ct);
+
+        // Processamento interrompido nesta máquina e em outra
+        var minha = await CriarGravadaAsync("Processando aqui");
+        minha.Reservar(EstaMaquina, DateTimeOffset.Now, TimeSpan.FromHours(6));
+        await repo.SalvarAsync(minha, ct);
+        var deOutra = await CriarGravadaAsync("Processando em outra");
+        deOutra.Reservar("notebook-01", DateTimeOffset.Now, TimeSpan.FromHours(6));
+        await repo.SalvarAsync(deOutra, ct);
+
+        var recuperadas = await Processador(TranscritorFalso.ComFala()).RecuperarAsync(ct);
+
+        Assert.Equal(3, recuperadas);
+        var g = await RelerAsync(gravando);
+        Assert.Equal(StatusReuniao.Gravado, g.Status);
+        Assert.Equal(1, g.Estado.Duracao!.Value.TotalSeconds, precision: 1);
+        Assert.Equal(StatusReuniao.Erro, (await RelerAsync(semAudio)).Status);
+        Assert.Equal(StatusReuniao.Gravado, (await RelerAsync(minha)).Status);
+        Assert.Equal(StatusReuniao.Processando, (await RelerAsync(deOutra)).Status);
+    }
+
+    [Fact]
+    public async Task Fila_recupera_e_processa_em_segundo_plano()
+    {
+        var r = await CriarGravadaAsync();
+        var transcritor = TranscritorFalso.ComFala();
+        using var fila = new FilaProcessamento(Processador(transcritor), Options.Create(opcoes), NullLogger<FilaProcessamento>.Instance);
+        var aviso = new TaskCompletionSource<ReuniaoAtualizada>();
+        fila.ReuniaoAtualizada += (_, _) => throw new InvalidOperationException("tela com defeito");
+        fila.ReuniaoAtualizada += (_, e) => aviso.TrySetResult(e);
+
+        await fila.StartAsync(ct);
+        var recebido = await aviso.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+        await fila.StopAsync(ct);
+
+        Assert.Equal((r.Id, ResultadoProcessamento.Pronto), (recebido.Id, recebido.Resultado));
+        Assert.True(fila.Recuperacao.IsCompleted);
+        Assert.True(transcritor.Liberacoes > 0); // modelo liberado com a fila vazia
+        Assert.Equal(StatusReuniao.Pronto, (await RelerAsync(r)).Status);
+    }
+
+    private static void CriarWav(string caminho)
+    {
+        using var escritor = new WaveFileWriter(caminho, new WaveFormat(16_000, 16, 2));
+        for (var i = 0; i < 16_000; i++)
+        {
+            var tom = (float)Math.Sin(2 * Math.PI * 440 * i / 16_000) * 0.25f;
+            escritor.WriteSample(tom);
+            escritor.WriteSample(tom);
+        }
+    }
+}

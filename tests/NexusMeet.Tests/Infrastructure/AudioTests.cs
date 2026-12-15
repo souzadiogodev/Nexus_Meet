@@ -6,6 +6,7 @@ using NexusMeet.Infrastructure.Audio;
 using NexusMeet.Infrastructure.Configuracao;
 using NexusMeet.Infrastructure.Transcricao;
 
+
 namespace NexusMeet.Tests.Infrastructure;
 
 public sealed class AudioTests : IDisposable
@@ -102,20 +103,79 @@ public sealed class AudioTests : IDisposable
     }
 
     [Fact]
-    public void Transcritor_detecta_canal_em_silencio()
+    public void Blocos_cobrem_todo_o_audio_e_marcam_canal_em_silencio()
     {
         var caminho = Path.Combine(pasta, "audio.wav");
-        CriarWav(caminho, 2, tomCanal1: true, tomCanal2: false);
+        CriarWav(caminho, 5, tomCanal1: true, tomCanal2: false);
+        var temp = Directory.CreateDirectory(Path.Combine(pasta, "tmp")).FullName;
 
-        var (wav1, som1) = WhisperTranscritor.ExtrairCanal(caminho, Canal.Microfone);
-        var (wav2, som2) = WhisperTranscritor.ExtrairCanal(caminho, Canal.Sistema);
-        using (wav1)
-        using (wav2)
+        var canal1 = ConversorAudio.DividirEmBlocos(caminho, 1, temp, TimeSpan.FromSeconds(2)).ToList();
+        var canal2 = ConversorAudio.DividirEmBlocos(caminho, 2, temp, TimeSpan.FromSeconds(2)).ToList();
+
+        Assert.Equal(3, canal1.Count);                       // 2 s + 2 s + 1 s
+        Assert.Equal(TimeSpan.Zero, canal1[0].Inicio);
+        Assert.Equal(4, canal1[2].Inicio.TotalSeconds, precision: 2);
+        Assert.Equal(5, canal1.Sum(b => b.Duracao.TotalSeconds), precision: 2);
+        Assert.All(canal1, b => Assert.True(b.TemSom));
+        Assert.All(canal2, b => Assert.False(b.TemSom));
+        Assert.All(canal1, b => Assert.True(File.Exists(b.Arquivo)));
+    }
+
+    [Fact]
+    public void Divisao_em_blocos_usa_memoria_limitada()
+    {
+        // 30 min estéreo (≈ 115 MB em disco). Converter tudo para memória alocaria > 100 MB;
+        // em blocos, a alocação total precisa ficar pequena e não crescer com a duração.
+        var caminho = Path.Combine(pasta, "longo.wav");
+        using (var escritor = new WaveFileWriter(caminho, new WaveFormat(16_000, 16, 2)))
         {
-            Assert.True(som1);
-            Assert.False(som2);
-            Assert.Equal(0, wav1.Position);
+            var bloco = new byte[16_000 * 4];
+            for (var i = 0; i < bloco.Length; i += 2)
+            {
+                bloco[i] = (byte)(i % 251);
+            }
+
+            for (var s = 0; s < 30 * 60; s++)
+            {
+                escritor.Write(bloco, 0, bloco.Length);
+            }
         }
+
+        var temp = Directory.CreateDirectory(Path.Combine(pasta, "tmp3")).FullName;
+        var antes = GC.GetAllocatedBytesForCurrentThread();
+        var total = TimeSpan.Zero;
+        foreach (var b in ConversorAudio.DividirEmBlocos(caminho, 1, temp, TimeSpan.FromMinutes(10)))
+        {
+            total += b.Duracao;
+            File.Delete(b.Arquivo);
+        }
+
+        var alocado = GC.GetAllocatedBytesForCurrentThread() - antes;
+        Assert.Equal(30, total.TotalMinutes, precision: 1);
+        Assert.True(alocado < 20 * 1024 * 1024, $"Alocou {alocado / 1024 / 1024} MB");
+        Assert.Empty(Directory.GetFiles(temp));
+    }
+
+    [Fact]
+    public void Bloco_corta_no_silencio_para_nao_partir_palavras()
+    {
+        // 3 s de som, 1 s de silêncio, 3 s de som; blocos de até 4 s
+        var caminho = Path.Combine(pasta, "fala.wav");
+        using (var escritor = new WaveFileWriter(caminho, new WaveFormat(16_000, 16, 1)))
+        {
+            for (var i = 0; i < 16_000 * 7; i++)
+            {
+                var silencio = i is >= 48_000 and < 64_000;
+                escritor.WriteSample(silencio ? 0 : (float)Math.Sin(2 * Math.PI * 440 * i / 16_000) * 0.25f);
+            }
+        }
+
+        var temp = Directory.CreateDirectory(Path.Combine(pasta, "tmp2")).FullName;
+        var blocos = ConversorAudio.DividirEmBlocos(caminho, null, temp, TimeSpan.FromSeconds(4)).ToList();
+
+        // O primeiro corte cai dentro do silêncio (entre 3 s e 4 s), não no meio da fala
+        Assert.InRange(blocos[0].Duracao.TotalSeconds, 3.0, 4.0);
+        Assert.Equal(7, blocos.Sum(b => b.Duracao.TotalSeconds), precision: 2);
     }
 
     [Fact]
