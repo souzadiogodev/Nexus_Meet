@@ -63,9 +63,10 @@ models/                      Modelos Whisper/sherpa (local, fora do git)
 
 ## Status
 
-🚧 Fase 0 (validação): ainda não começada. Ver [docs/ROADMAP.md](docs/ROADMAP.md).
+🚧 Fase 0 (validação): em andamento. Console de transcrição pronto; faltam as medições com áudio real. Ver [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ### Últimas atualizações
+- Fase 0: console `ValidacaoWhisper` transcreve áudio em PT-BR e mede o tempo (Whisper.net 1.9, .NET 10).
 - Política de segurança (`SECURITY.md`) e `.gitignore` reforçado contra vazamento de segredos e dados.
 - Exemplos da documentação usam nomes fictícios.
 - Documentação completa do projeto (requisitos, casos de uso, regras de negócio, fluxogramas, diagramas, modelo de dados) e PDF consolidado.
