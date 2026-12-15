@@ -19,8 +19,9 @@ Regra: cada fase precisa ser **usável sozinha** antes de ir para a próxima.
 - [x] `AlinhadorPorTempo` simples: canal 1 = `NomeUsuario`, canal 2 = "Outros", deduplicar eco, filtrar `[MÚSICA]`
 - [x] `MarkdownExportador` + `JsonExportador`
 - [x] `RepositorioEmPastas` + `meta.json` (versão, status, consentimento, hash do áudio), escrita atômica, slug da pasta, proteção contra path traversal
-- [ ] Recuperação ao abrir (reuniões presas em `Gravando`/`Processando`) — reparo do WAV pronto (`ArquivoWav`)
-- [ ] `FilaProcessamento` (BackgroundService), com até 3 tentativas
+- [x] Recuperação ao abrir (reuniões presas em `Gravando`/`Processando`) e limpeza de temporários
+- [x] `FilaProcessamento` (BackgroundService), com até 3 tentativas, reserva entre máquinas e liberação do modelo quando ociosa
+- [x] Revisão de memória e robustez (ver ARQUITETURA.md, "Memória e robustez")
 - [ ] Tela: Cliente (com cliente novo), Título, checkbox de consentimento, Gravar/Parar, lista com status, reprocessar
 - [ ] Log em arquivo (Serilog)
 - [ ] Áudio curto de teste em `tests/fixtures/`

@@ -72,9 +72,10 @@ dotnet test               # roda os testes
 ## Status
 
 🚧 **Fase 0** (validação): consoles prontos; faltam as medições com áudio real.  
-🚧 **Fase 1** (MVP): Core, persistência, exportadores, alinhador, gravador e transcritor prontos e testados; faltam a fila de processamento e a tela. Ver [docs/ROADMAP.md](docs/ROADMAP.md).
+🚧 **Fase 1** (MVP): Core, persistência, exportadores, alinhador, gravador e transcritor e fila de processamento prontos e testados; falta a tela. Ver [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ### Últimas atualizações
+- Fase 1: fila de processamento em segundo plano com recuperação após falha; revisão de memória (transcrição em blocos, limites de gravação, liberação do modelo).
 - Fase 1: `GravadorNAudio` (mic + sistema sincronizados, sem suspensão do Windows) e `WhisperTranscritor` (ignora silêncio e alucinações); fluxo gravar → transcrever → exportar validado de ponta a ponta.
 - Fase 1: domínio com regras de negócio, `RepositorioEmPastas` (escrita atômica, proteção contra path traversal), exportadores Markdown/JSON, alinhador com filtro de eco e de `[MÚSICA]`; 54 testes automatizados.
 - Fase 0: console `ValidacaoGravacao` grava mic + áudio do sistema e mede buracos do loopback, drift e eco.

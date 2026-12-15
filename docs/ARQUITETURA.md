@@ -90,6 +90,21 @@ Dependências: `App → Infrastructure → Core`, `Mcp → Infrastructure → Co
 | Alucinação do Whisper em silêncio | VAD antes da transcrição + descartar segmentos só com marcações (`[MÚSICA]`, `[Música]`), confirmado na Fase 0 |
 | Espaço em disco | 16 kHz × 2 canais × 16 bits ≈ **230 MB/h** |
 
+## Memória e robustez
+
+| Ponto | Proteção |
+|---|---|
+| Reunião longa na transcrição | Canal dividido em blocos de 10 min em arquivos temporários, com corte no silêncio; a memória não cresce com a duração |
+| Modelo Whisper (0,5–2 GB) | Carregado sob demanda e liberado quando a fila fica vazia |
+| Temporários com áudio | Em `%TEMP%\NexusMeet`, apagados após cada canal e na inicialização |
+| Buffers de captura | Limitados a 30 s por dispositivo; sem alocação a cada pacote de áudio |
+| Gravação esquecida | Para sozinha após `MaxHorasGravacao` (padrão 8 h; limite do WAV ≈ 17 h) |
+| Disco cheio | Para sozinha abaixo de `MinimoEspacoLivreMb` (padrão 500 MB) |
+| Falha em uma reunião | Vira tentativa registrada (RN13); a fila continua com as outras |
+| Falha num assinante de evento (tela) | Cada assinante é chamado isolado; não derruba a gravação nem a fila |
+| Eco em reunião longa | Comparação só dentro da janela de 2 s (busca binária), não todos contra todos |
+| Mensagens de erro no meta.json | Caminhos pessoais trocados por `%USERPROFILE%`, `%TEMP%` e `<PastaRaiz>` |
+
 ## Nome da pasta da reunião
 - `AAAA-MM-DD_HHmm_<slug>`: título em minúsculas, sem acentos, com caracteres inválidos e espaços trocados por `-`, até 50 caracteres.
 - Se a pasta já existir (mesmo minuto), acrescenta `-2`, `-3`...
