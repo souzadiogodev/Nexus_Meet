@@ -64,7 +64,43 @@ public sealed partial class ProcessadorReuniao(
             return ResultadoProcessamento.IgnoradaAudioIncompleto;
         }
 
-        // RN10: reserva e confirma depois de uma espera, para notar outra máquina via sync
+        var reservada = await ReservarAsync(reuniao, ct);
+        if (reservada is null)
+        {
+            LogReservadaPorOutra(log, reuniao.Id);
+            return ResultadoProcessamento.IgnoradaReservadaPorOutraMaquina;
+        }
+
+        try
+        {
+            // Áudio já comprimido (reprocessamento): lê de uma cópia WAV temporária
+            using var leitura = await AudioParaLeitura.AbrirAsync(audio, compressor, ct);
+            var (segmentos, falantes) = await TranscreverAsync(reservada, leitura.Caminho, ct);
+            await ConcluirAsync(reservada, segmentos, falantes, pasta, ct);
+
+            if (config.Audio.ComprimirAposTranscrever && leitura.Original)
+            {
+                await ComprimirAsync(reservada, audio, ct);
+            }
+
+            return ResultadoProcessamento.Pronto;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            await DevolverParaFilaAsync(reservada);
+            return ResultadoProcessamento.Interrompida;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            // Fronteira do processamento: qualquer falha de uma reunião (inclusive do whisper.cpp)
+            // vira tentativa registrada (RN13) e nunca derruba a fila nem as outras reuniões.
+            return await RegistrarFalhaAsync(reservada, ex);
+        }
+    }
+
+    /// <summary>RN10: reserva e confirma depois de uma espera, para notar outra máquina via sync. Nulo = outra máquina ficou com ela.</summary>
+    private async Task<Reuniao?> ReservarAsync(Reuniao reuniao, CancellationToken ct)
+    {
         reuniao.Reservar(Maquina, relogio.GetLocalNow(), Expiracao);
         await repositorio.SalvarAsync(reuniao, ct);
         if (config.Processamento.SegundosConfirmacaoReserva > 0)
@@ -73,89 +109,73 @@ public sealed partial class ProcessadorReuniao(
         }
 
         var relida = await repositorio.ObterAsync(reuniao.Cliente, reuniao.Id, ct);
-        if (relida is null || relida.Status != StatusReuniao.Processando || relida.Estado.Maquina != Maquina)
+        return relida is { Status: StatusReuniao.Processando } && relida.Estado.Maquina == Maquina ? relida : null;
+    }
+
+    /// <summary>Transcreve os dois canais, separa os falantes e alinha (RN11–RN15).</summary>
+    private async Task<(IReadOnlyList<Segmento> Segmentos, Dictionary<string, string?> Falantes)> TranscreverAsync(
+        Reuniao reuniao, string audio, CancellationToken ct)
+    {
+        var segmentos = new List<Segmento>();
+        foreach (var canal in new[] { Canal.Microfone, Canal.Sistema })
         {
-            LogReservadaPorOutra(log, reuniao.Id);
-            return ResultadoProcessamento.IgnoradaReservadaPorOutraMaquina;
+            segmentos.AddRange(await transcritor.TranscreverAsync(audio, canal, ct));
         }
 
-        reuniao = relida;
-        AudioParaLeitura? leitura = null;
-        try
+        var diarizacao = await DiarizarAsync(reuniao, audio, ct);
+        var alinhados = alinhador.Alinhar(segmentos, diarizacao.Trechos);
+        var falantes = MontarFalantes(reuniao, alinhados);
+
+        // Vozes cadastradas: preenche só quem ainda não tem nome (não sobrescreve o que o usuário definiu)
+        foreach (var (id, nome) in diarizacao.NomesReconhecidos)
         {
-            // Áudio já comprimido (reprocessamento): lê de uma cópia WAV temporária
-            leitura = await AudioParaLeitura.AbrirAsync(audio, compressor, ct);
-            var entrada = leitura.Caminho;
-
-            var segmentos = new List<Segmento>();
-            foreach (var canal in new[] { Canal.Microfone, Canal.Sistema })
+            if (falantes.TryGetValue(id, out var atual) && atual is null)
             {
-                segmentos.AddRange(await transcritor.TranscreverAsync(entrada, canal, ct));
+                falantes[id] = nome;
             }
-
-            var diarizacao = await DiarizarAsync(reuniao, entrada, ct);
-
-            var alinhados = alinhador.Alinhar(segmentos, diarizacao.Trechos);
-            var falantes = MontarFalantes(reuniao, alinhados);
-
-            // Vozes cadastradas: preenche só quem ainda não tem nome (não sobrescreve o que o usuário definiu)
-            foreach (var (id, nome) in diarizacao.NomesReconhecidos)
-            {
-                if (falantes.TryGetValue(id, out var atual) && atual is null)
-                {
-                    falantes[id] = nome;
-                }
-            }
-
-            // RN16: precisa marcar Pronto antes de exportar para o modelo/falantes saírem nos arquivos
-            reuniao.MarcarPronto(transcritor.Modelo, falantes);
-            foreach (var exportador in exportadoresLista)
-            {
-                await exportador.ExportarAsync(reuniao, alinhados, pasta, ct);
-            }
-
-            await repositorio.SalvarAsync(reuniao, ct);
-            LogPronto(log, reuniao.Id, alinhados.Count);
-
-            if (config.Audio.ComprimirAposTranscrever && leitura.Original)
-            {
-                await ComprimirAsync(reuniao, audio, ct);
-            }
-
-            return ResultadoProcessamento.Pronto;
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            // App fechando: devolve para a fila (RN18) sem contar como falha
-            var atual = await repositorio.ObterAsync(reuniao.Cliente, reuniao.Id, CancellationToken.None) ?? reuniao;
-            if (atual.Status == StatusReuniao.Processando)
-            {
-                atual.RecuperarProcessamento();
-                await repositorio.SalvarAsync(atual, CancellationToken.None);
-            }
 
-            return ResultadoProcessamento.Interrompida;
+        return (alinhados, falantes);
+    }
+
+    /// <summary>RN16: marca Pronto antes de exportar, para o modelo e os falantes saírem nos arquivos.</summary>
+    private async Task ConcluirAsync(
+        Reuniao reuniao, IReadOnlyList<Segmento> segmentos, Dictionary<string, string?> falantes, string pasta, CancellationToken ct)
+    {
+        reuniao.MarcarPronto(transcritor.Modelo, falantes);
+        foreach (var exportador in exportadoresLista)
+        {
+            await exportador.ExportarAsync(reuniao, segmentos, pasta, ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
-        {
-            // Fronteira do processamento: qualquer falha de uma reunião (inclusive do whisper.cpp)
-            // vira tentativa registrada (RN13) e nunca derruba a fila nem as outras reuniões.
-            // A mensagem vai para o meta.json sem caminhos pessoais; o log só leva o tipo.
-            var atual = await repositorio.ObterAsync(reuniao.Cliente, reuniao.Id, CancellationToken.None) ?? reuniao;
-            if (atual.Status != StatusReuniao.Processando)
-            {
-                atual = reuniao;
-            }
 
-            atual.RegistrarFalha(MensagemSegura(ex), config.Processamento.MaxTentativas);
+        await repositorio.SalvarAsync(reuniao, ct);
+        LogPronto(log, reuniao.Id, segmentos.Count);
+    }
+
+    /// <summary>App fechando: devolve para a fila (RN18) sem contar como falha.</summary>
+    private async Task DevolverParaFilaAsync(Reuniao reuniao)
+    {
+        var atual = await repositorio.ObterAsync(reuniao.Cliente, reuniao.Id, CancellationToken.None) ?? reuniao;
+        if (atual.Status == StatusReuniao.Processando)
+        {
+            atual.RecuperarProcessamento();
             await repositorio.SalvarAsync(atual, CancellationToken.None);
-            LogFalha(log, reuniao.Id, ex.GetType().Name, atual.Estado.Tentativas);
-            return atual.Status == StatusReuniao.Erro ? ResultadoProcessamento.Erro : ResultadoProcessamento.FalhaComNovaTentativa;
         }
-        finally
+    }
+
+    /// <summary>RN13: registra a tentativa. A mensagem vai para o meta.json sem caminhos pessoais; o log só leva o tipo.</summary>
+    private async Task<ResultadoProcessamento> RegistrarFalhaAsync(Reuniao reuniao, Exception ex)
+    {
+        var atual = await repositorio.ObterAsync(reuniao.Cliente, reuniao.Id, CancellationToken.None) ?? reuniao;
+        if (atual.Status != StatusReuniao.Processando)
         {
-            leitura?.Dispose();
+            atual = reuniao;
         }
+
+        atual.RegistrarFalha(MensagemSegura(ex), config.Processamento.MaxTentativas);
+        await repositorio.SalvarAsync(atual, CancellationToken.None);
+        LogFalha(log, reuniao.Id, ex.GetType().Name, atual.Estado.Tentativas);
+        return atual.Status == StatusReuniao.Erro ? ResultadoProcessamento.Erro : ResultadoProcessamento.FalhaComNovaTentativa;
     }
 
     /// <summary>UC06: ao abrir o app, recupera reuniões desta máquina presas em Gravando ou Processando (RN17, RN18).</summary>
