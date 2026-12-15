@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using NAudio.Wave;
 using NexusMeet.Core.Abstractions;
 using NexusMeet.Core.Models;
+using NexusMeet.Core.Regras;
 using NexusMeet.Infrastructure.Alinhamento;
 using NexusMeet.Infrastructure.Audio;
 using NexusMeet.Infrastructure.Configuracao;
@@ -97,6 +98,54 @@ public sealed class ProcessamentoTests : IDisposable
         var md = await File.ReadAllTextAsync(Path.Combine(repo.ObterPasta(r), "transcricao.md"), ct);
         Assert.Contains("Falante 1", md, StringComparison.Ordinal);
         Assert.True((await RelerAsync(r)).Estado.Falantes.ContainsKey("F1"));
+    }
+
+    private EditorFalantes Editor() =>
+        new(repo, [new MarkdownExportador(), new JsonExportador(TimeProvider.System)], NullLogger<EditorFalantes>.Instance);
+
+    private async Task<Reuniao> CriarProntaComFalanteAsync()
+    {
+        var r = await CriarGravadaAsync();
+        var diarizador = new DiarizadorFalso(() => [new TrechoFalante(TimeSpan.Zero, TimeSpan.FromHours(1), "F1")]);
+        await Processador(TranscritorFalso.ComFala(), diarizador: diarizador).ProcessarAsync(r, ct);
+        return r;
+    }
+
+    [Fact]
+    public async Task Renomear_falante_regera_markdown_e_json_RN19()
+    {
+        var r = await CriarProntaComFalanteAsync();
+        var pasta = repo.ObterPasta(r);
+        var antes = await Editor().LerSegmentosAsync((await RelerAsync(r)), ct);
+
+        await Editor().RenomearAsync(r.Cliente, r.Id, new Dictionary<string, string?> { ["F1"] = "Ana" }, ct);
+
+        var md = await File.ReadAllTextAsync(Path.Combine(pasta, "transcricao.md"), ct);
+        Assert.Contains("Ana", md, StringComparison.Ordinal);
+        Assert.DoesNotContain("Falante 1", md, StringComparison.Ordinal);
+        var relida = await RelerAsync(r);
+        Assert.Equal("Ana", relida.Estado.Falantes["F1"]);
+        Assert.Equal(antes, await Editor().LerSegmentosAsync(relida, ct)); // tempos e textos não mudam
+    }
+
+    [Fact]
+    public async Task Renomear_so_em_reuniao_pronta()
+    {
+        var r = await CriarGravadaAsync();
+        var erro = await Assert.ThrowsAsync<RegraNegocioException>(() =>
+            Editor().RenomearAsync(r.Cliente, r.Id, new Dictionary<string, string?> { ["F1"] = "Ana" }, ct));
+        Assert.Equal("RN19", erro.Regra);
+    }
+
+    [Fact]
+    public async Task Transcricao_adulterada_e_rejeitada()
+    {
+        var r = await CriarProntaComFalanteAsync();
+        var json = Path.Combine(repo.ObterPasta(r), "transcricao.json");
+        var texto = await File.ReadAllTextAsync(json, ct);
+        await File.WriteAllTextAsync(json, texto.Replace("\"Sistema\"", "\"Hacker\"", StringComparison.Ordinal), ct);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => Editor().LerSegmentosAsync(r, ct));
     }
 
     [Fact]

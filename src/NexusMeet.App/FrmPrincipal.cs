@@ -22,6 +22,7 @@ internal sealed partial class FrmPrincipal : Form
     private readonly IRepositorioReunioes repositorio;
     private readonly IGravador gravador;
     private readonly FilaProcessamento fila;
+    private readonly EditorFalantes editorFalantes;
     private readonly OpcoesNexusMeet opcoes;
     private readonly ILogger<FrmPrincipal> log;
 
@@ -45,13 +46,14 @@ internal sealed partial class FrmPrincipal : Form
     private bool saindo;
     private bool recarregando;
 
-    public FrmPrincipal(IRepositorioReunioes repositorio, IGravador gravador, FilaProcessamento fila,
+    public FrmPrincipal(IRepositorioReunioes repositorio, IGravador gravador, FilaProcessamento fila, EditorFalantes editorFalantes,
         IOptions<OpcoesNexusMeet> opcoes, ILogger<FrmPrincipal> log)
     {
         ArgumentNullException.ThrowIfNull(opcoes);
         this.repositorio = repositorio;
         this.gravador = gravador;
         this.fila = fila;
+        this.editorFalantes = editorFalantes;
         this.opcoes = opcoes.Value;
         this.log = log;
 
@@ -99,6 +101,7 @@ internal sealed partial class FrmPrincipal : Form
         var menuLista = new ContextMenuStrip();
         var abrirTranscricao = menuLista.Items.Add("Abrir transcrição", null, (_, _) => AbrirSelecionada(transcricao: true));
         menuLista.Items.Add("Abrir pasta", null, (_, _) => AbrirSelecionada(transcricao: false));
+        var renomear = menuLista.Items.Add("Nomear falantes...", null, async (_, _) => await NomearFalantesAsync());
         var reprocessar = menuLista.Items.Add("Reprocessar", null, async (_, _) => await ReprocessarAsync());
         menuLista.Items.Add(new ToolStripSeparator());
         var excluir = menuLista.Items.Add("Excluir reunião...", null, async (_, _) => await ExcluirAsync());
@@ -114,6 +117,7 @@ internal sealed partial class FrmPrincipal : Form
             // Reunião em gravação ou transcrição não é editada pela tela (evita sobrescrever o trabalho da fila)
             var livre = r.Status is not (StatusReuniao.Gravando or StatusReuniao.Processando);
             abrirTranscricao.Enabled = r.Status == StatusReuniao.Pronto;
+            renomear.Enabled = r.Status == StatusReuniao.Pronto;
             reprocessar.Enabled = livre && r.Status is StatusReuniao.Erro or StatusReuniao.Pronto;
             excluir.Enabled = livre;
         };
@@ -431,6 +435,28 @@ internal sealed partial class FrmPrincipal : Form
 
         // Caminho vem do repositório (sempre dentro da raiz); abre com o programa padrão do Windows
         Process.Start(new ProcessStartInfo(alvo) { UseShellExecute = true })?.Dispose();
+    }
+
+    private async Task NomearFalantesAsync()
+    {
+        if (Selecionada() is not { } sel)
+        {
+            return;
+        }
+
+        // Relê do disco para editar a versão atual
+        var r = await repositorio.ObterAsync(sel.Cliente, sel.Id, CancellationToken.None);
+        if (r?.Status != StatusReuniao.Pronto)
+        {
+            await RecarregarAsync();
+            return;
+        }
+
+        using var tela = new FrmFalantes(editorFalantes, r);
+        if (tela.ShowDialog(this) == DialogResult.OK)
+        {
+            await RecarregarAsync();
+        }
     }
 
     private async Task ReprocessarAsync()
