@@ -3,7 +3,7 @@
 Regra: cada fase precisa ser **usável sozinha** antes de ir para a próxima.
 
 ## Fase 0: Validação (1 noite)
-- [ ] Console app: transcrever um `.wav` de teste em PT-BR com Whisper.net
+- [x] Console app: transcrever um `.wav` de teste em PT-BR com Whisper.net (`tools/ValidacaoWhisper`)
 - [ ] Medir no notebook e no PC: tempo para 10 min de áudio com `small` e `medium`
 - [ ] Decidir o modelo padrão de cada máquina
 - [ ] Testar alucinação em trechos de silêncio, com e sem VAD
