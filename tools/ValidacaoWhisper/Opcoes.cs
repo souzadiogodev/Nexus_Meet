@@ -1,4 +1,5 @@
 using System.Globalization;
+using NexusMeet.Infrastructure.Transcricao;
 
 namespace NexusMeet.Tools.ValidacaoWhisper;
 
@@ -10,7 +11,8 @@ internal sealed record Opcoes(
     int? Canal,
     int Threads,
     FileInfo? Saida,
-    string? Sha256Esperado)
+    string? Sha256Esperado,
+    int Feixe)
 {
     public const string Ajuda = """
         Uso:
@@ -22,6 +24,7 @@ internal sealed record Opcoes(
           --threads <n>         Threads da CPU (padrão: núcleos lógicos)
           --saida <arquivo.md>  Salva a transcrição neste arquivo (padrão: só no console)
           --sha256 <hash>       Confere o hash do modelo antes de usar
+          --feixe <1-8>         Hipóteses do beam search (padrão: 5, igual ao app; 1 = greedy)
           --ajuda               Mostra esta ajuda
         """;
 
@@ -47,7 +50,7 @@ internal sealed record Opcoes(
             valores[chave[2..]] = args[++i];
         }
 
-        var conhecidas = new[] { "modelo", "audio", "idioma", "canal", "threads", "saida", "sha256" };
+        var conhecidas = new[] { "modelo", "audio", "idioma", "canal", "threads", "saida", "sha256", "feixe" };
         var desconhecida = valores.Keys.FirstOrDefault(k => !conhecidas.Contains(k, StringComparer.OrdinalIgnoreCase));
         if (desconhecida is not null)
         {
@@ -107,7 +110,15 @@ internal sealed record Opcoes(
             }
         }
 
-        return new Opcoes(modelo, audio, idioma, canal, threads, saida, sha);
+        var feixe = DecodificacaoWhisper.FeixePadrao;
+        if (valores.TryGetValue("feixe", out var textoFeixe)
+            && (!int.TryParse(textoFeixe, NumberStyles.None, CultureInfo.InvariantCulture, out feixe)
+                || feixe < 1 || feixe > DecodificacaoWhisper.FeixeMaximo))
+        {
+            throw new ArgumentException($"Feixe deve ser um número entre 1 e {DecodificacaoWhisper.FeixeMaximo}.");
+        }
+
+        return new Opcoes(modelo, audio, idioma, canal, threads, saida, sha, feixe);
     }
 
     private static FileInfo ArquivoExistente(Dictionary<string, string> valores, string chave, string[] extensoes)

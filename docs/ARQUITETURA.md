@@ -186,7 +186,7 @@ A tela não tem regra de negócio: ela chama serviços da Infrastructure (`Servi
       "KbpsOpus": 32
     },
     "Whisper": {
-      "Modelo": "models/ggml-small.bin",
+      "Modelo": "models/ggml-medium.bin",
       "Idioma": "pt",
       "UsarGpu": false
     },

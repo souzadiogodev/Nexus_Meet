@@ -256,6 +256,41 @@ public sealed class AudioTests : IDisposable
         Assert.Contains(segmentos, s => s.Texto.Contains("reunião", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// Regressão do loop de repetição do Whisper (Fase 0, docs/RESULTADOS-NOTEBOOK.md seção 5c): em decodificação
+    /// greedy, um áudio com silêncio inicial seguido de fala cortada no meio fez o Whisper repetir a mesma frase até o fim.
+    /// Roda só se existirem models/ggml-medium.bin e NEXUSMEET_AUDIO_LOOP (WAV estéreo com o caso no canal 2).
+    /// </summary>
+    [Fact]
+    public async Task Integracao_nao_entra_em_loop_de_repeticao()
+    {
+        var modelo = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "models", "ggml-medium.bin"));
+        var audio = Environment.GetEnvironmentVariable("NEXUSMEET_AUDIO_LOOP");
+        Assert.SkipUnless(File.Exists(modelo) && File.Exists(audio), "Modelo medium ou NEXUSMEET_AUDIO_LOOP ausente.");
+
+        using var transcritor = new WhisperTranscritor(
+            Options.Create(new OpcoesNexusMeet { Whisper = { Modelo = modelo } }),
+            NullLogger<WhisperTranscritor>.Instance);
+
+        var segmentos = await transcritor.TranscreverAsync(audio!, Canal.Sistema, ct);
+
+        Assert.NotEmpty(segmentos);
+        Assert.True(MaiorSequenciaRepetida(segmentos) <= 2,
+            $"Texto repetido em sequência {MaiorSequenciaRepetida(segmentos)} vezes:\n" + string.Join("\n", segmentos.Select(s => s.Texto)));
+    }
+
+    private static int MaiorSequenciaRepetida(IReadOnlyList<Segmento> segmentos)
+    {
+        int maior = segmentos.Count > 0 ? 1 : 0, atual = 1;
+        for (var i = 1; i < segmentos.Count; i++)
+        {
+            atual = string.Equals(segmentos[i].Texto, segmentos[i - 1].Texto, StringComparison.OrdinalIgnoreCase) ? atual + 1 : 1;
+            maior = Math.Max(maior, atual);
+        }
+
+        return maior;
+    }
+
     private static void CriarWav(string caminho, int segundos, bool tomCanal1, bool tomCanal2)
     {
         using var escritor = new WaveFileWriter(caminho, new WaveFormat(16_000, 16, 2));

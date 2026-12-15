@@ -31,8 +31,8 @@
 ## Modelos (pasta `models/`, fora do git e da sincronização)
 | Modelo | Tamanho aprox. | Uso |
 |---|---|---|
-| `ggml-small.bin` | ~470 MB | Padrão no notebook |
-| `ggml-medium.bin` | ~1,5 GB | PC / quando precisar de mais precisão |
+| `ggml-small.bin` | ~470 MB | Alternativa mais leve (máquinas mais fracas) |
+| `ggml-medium.bin` | ~1,5 GB | Padrão (notebook e PC) |
 | `ggml-large-v3-turbo.bin` | ~1,6 GB | PC com GPU |
 | `pyannote-segmentation-3-0.onnx` | ~6 MB | Diarização: onde cada pessoa fala |
 | `3dspeaker-eres2net-base.onnx` | ~40 MB | Diarização: impressão de voz |
