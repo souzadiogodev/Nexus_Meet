@@ -87,10 +87,7 @@ public sealed partial class ProcessadorReuniao(
                 segmentos.AddRange(await transcritor.TranscreverAsync(audio, canal, ct));
             }
 
-            // Fase 2: sem diarizador registrado, o canal 2 fica como "Outros"
-            IReadOnlyList<TrechoFalante> trechos = diarizador is null
-                ? []
-                : await diarizador.DiarizarAsync(audio, Canal.Sistema, ct);
+            var trechos = await DiarizarAsync(reuniao, audio, ct);
 
             var alinhados = alinhador.Alinhar(segmentos, trechos);
             var falantes = MontarFalantes(reuniao, alinhados);
@@ -190,6 +187,28 @@ public sealed partial class ProcessadorReuniao(
         await repositorio.SalvarAsync(reuniao, ct);
     }
 
+    /// <summary>
+    /// Fase 2: separa os falantes do canal 2 em reuniões online. É um extra: se falhar,
+    /// a transcrição segue com "Outros" em vez de perder a reunião.
+    /// </summary>
+    private async Task<IReadOnlyList<TrechoFalante>> DiarizarAsync(Reuniao reuniao, string audio, CancellationToken ct)
+    {
+        if (diarizador is null || reuniao.Estado.Tipo != TipoReuniao.Online)
+        {
+            return [];
+        }
+
+        try
+        {
+            return await diarizador.DiarizarAsync(audio, Canal.Sistema, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            LogDiarizacaoFalhou(log, reuniao.Id, ex.GetType().Name);
+            return [];
+        }
+    }
+
     /// <summary>Remove caminhos com nome de usuário da mensagem (o meta.json vai para a nuvem do sync).</summary>
     internal string MensagemSegura(Exception ex)
     {
@@ -254,4 +273,7 @@ public sealed partial class ProcessadorReuniao(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "{Quantidade} reunião(ões) recuperada(s) após falha")]
     private static partial void LogRecuperadas(ILogger logger, int quantidade);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Diarização da reunião {Id} falhou ({Tipo}); segue sem separar falantes")]
+    private static partial void LogDiarizacaoFalhou(ILogger logger, string id, string tipo);
 }

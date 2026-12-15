@@ -2,10 +2,12 @@ using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using NexusMeet.Core.Abstractions;
 using NexusMeet.Infrastructure.Alinhamento;
 using NexusMeet.Infrastructure.Audio;
 using NexusMeet.Infrastructure.Configuracao;
+using NexusMeet.Infrastructure.Diarizacao;
 using NexusMeet.Infrastructure.Exportacao;
 using NexusMeet.Infrastructure.Persistencia;
 using NexusMeet.Infrastructure.Processamento;
@@ -102,7 +104,18 @@ internal static class Program
         s.AddSingleton<IAlinhador, AlinhadorPorTempo>();
         s.AddSingleton<IExportador, JsonExportador>();
         s.AddSingleton<IExportador, MarkdownExportador>();
-        s.AddSingleton<ProcessadorReuniao>();
+        s.AddSingleton<SherpaDiarizador>();
+        s.AddSingleton<ProcessadorReuniao>(sp =>
+        {
+            // Fase 2: diarização só entra se estiver ativa e com os modelos baixados
+            var o = sp.GetRequiredService<IOptions<OpcoesNexusMeet>>();
+            var d = o.Value.Diarizacao;
+            IDiarizador? diarizador = d.Ativa && SherpaDiarizador.ModelosDisponiveis(d) ? sp.GetRequiredService<SherpaDiarizador>() : null;
+            return new ProcessadorReuniao(
+                sp.GetRequiredService<IRepositorioReunioes>(), sp.GetRequiredService<ITranscritor>(), sp.GetRequiredService<IAlinhador>(),
+                sp.GetServices<IExportador>(), o, sp.GetRequiredService<TimeProvider>(),
+                sp.GetRequiredService<ILogger<ProcessadorReuniao>>(), diarizador);
+        });
         s.AddSingleton<FilaProcessamento>();
         s.AddHostedService(sp => sp.GetRequiredService<FilaProcessamento>());
         s.AddSingleton<FrmPrincipal>();

@@ -25,6 +25,8 @@ public sealed class OpcoesNexusMeet
 
     public OpcoesWhisper Whisper { get; set; } = new();
 
+    public OpcoesDiarizacao Diarizacao { get; set; } = new();
+
     public OpcoesProcessamento Processamento { get; set; } = new();
 
     public OpcoesRetencao Retencao { get; set; } = new();
@@ -64,6 +66,35 @@ public sealed class OpcoesWhisper
 
     /// <summary>Tamanho dos blocos enviados ao Whisper (1–30 min). Limita a memória usada.</summary>
     public int MinutosPorBloco { get; set; } = 10;
+}
+
+/// <summary>Fase 2: quem está falando no canal do sistema (sherpa-onnx).</summary>
+public sealed class OpcoesDiarizacao
+{
+    /// <summary>Liga a diarização (só tem efeito se os modelos existirem).</summary>
+    public bool Ativa { get; set; } = true;
+
+    public string ModeloSegmentacao { get; set; } = "models/pyannote-segmentation-3-0.onnx";
+
+    public string ModeloEmbedding { get; set; } = "models/3dspeaker-eres2net-base.onnx";
+
+    public string? Sha256Segmentacao { get; set; }
+
+    public string? Sha256Embedding { get; set; }
+
+    /// <summary>0 = descobrir sozinho; informe se souber quantas pessoas falam do outro lado.</summary>
+    public int NumeroFalantes { get; set; }
+
+    /// <summary>Agrupamento dentro do bloco (menor = mais falantes).</summary>
+    public float LimiarAgrupamento { get; set; } = 0.5f;
+
+    /// <summary>Similaridade de voz (0–1) para considerar o mesmo falante em blocos diferentes.</summary>
+    public float LimiarMesmoFalante { get; set; } = 0.55f;
+
+    /// <summary>Tamanho dos blocos (1–30 min). Limita a memória (20 min ≈ 77 MB).</summary>
+    public int MinutosPorBloco { get; set; } = 20;
+
+    public int Threads { get; set; }
 }
 
 public sealed class OpcoesProcessamento

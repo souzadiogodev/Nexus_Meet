@@ -69,10 +69,48 @@ public sealed class ProcessamentoTests : IDisposable
         public Task ExcluirAsync(Reuniao reuniao, CancellationToken ct) => interno.ExcluirAsync(reuniao, ct);
     }
 
-    private ProcessadorReuniao Processador(ITranscritor transcritor, IRepositorioReunioes? repositorio = null) =>
+    private ProcessadorReuniao Processador(ITranscritor transcritor, IRepositorioReunioes? repositorio = null, IDiarizador? diarizador = null) =>
         new(repositorio ?? repo, transcritor, new AlinhadorPorTempo(),
             [new MarkdownExportador(), new JsonExportador(TimeProvider.System)],
-            Options.Create(opcoes), TimeProvider.System, NullLogger<ProcessadorReuniao>.Instance);
+            Options.Create(opcoes), TimeProvider.System, NullLogger<ProcessadorReuniao>.Instance, diarizador);
+
+    private sealed class DiarizadorFalso(Func<IReadOnlyList<TrechoFalante>> acao) : IDiarizador
+    {
+        public int Chamadas { get; private set; }
+
+        public Task<IReadOnlyList<TrechoFalante>> DiarizarAsync(string caminhoAudio, Canal canal, CancellationToken ct)
+        {
+            Chamadas++;
+            return Task.FromResult(acao());
+        }
+    }
+
+    [Fact]
+    public async Task Diarizacao_separa_falantes_do_sistema()
+    {
+        var r = await CriarGravadaAsync();
+        var diarizador = new DiarizadorFalso(() => [new TrechoFalante(TimeSpan.Zero, TimeSpan.FromHours(1), "F1")]);
+
+        var resultado = await Processador(TranscritorFalso.ComFala(), diarizador: diarizador).ProcessarAsync(r, ct);
+
+        Assert.Equal(ResultadoProcessamento.Pronto, resultado);
+        var md = await File.ReadAllTextAsync(Path.Combine(repo.ObterPasta(r), "transcricao.md"), ct);
+        Assert.Contains("Falante 1", md, StringComparison.Ordinal);
+        Assert.True((await RelerAsync(r)).Estado.Falantes.ContainsKey("F1"));
+    }
+
+    [Fact]
+    public async Task Falha_na_diarizacao_nao_perde_a_transcricao()
+    {
+        var r = await CriarGravadaAsync();
+        var diarizador = new DiarizadorFalso(() => throw new InvalidOperationException("onnx"));
+
+        var resultado = await Processador(TranscritorFalso.ComFala(), diarizador: diarizador).ProcessarAsync(r, ct);
+
+        Assert.Equal(ResultadoProcessamento.Pronto, resultado);
+        var md = await File.ReadAllTextAsync(Path.Combine(repo.ObterPasta(r), "transcricao.md"), ct);
+        Assert.Contains("Outros", md, StringComparison.Ordinal);
+    }
 
     private async Task<Reuniao> CriarGravadaAsync(string titulo = "Reunião de teste")
     {
