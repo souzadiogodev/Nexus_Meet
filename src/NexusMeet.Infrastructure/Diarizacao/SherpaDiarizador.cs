@@ -18,7 +18,7 @@ namespace NexusMeet.Infrastructure.Diarizacao;
 /// cada falante local vira uma "impressão de voz" (embedding) comparada por similaridade de cosseno.</para>
 /// <para>Modelos e objetos nativos são criados por chamada e liberados no fim: não ficam ocupando memória.</para>
 /// </summary>
-public sealed partial class SherpaDiarizador(IOptions<OpcoesNexusMeet> opcoes, ILogger<SherpaDiarizador> log) : IDiarizador
+public sealed partial class SherpaDiarizador(IOptions<OpcoesNexusMeet> opcoes, ILogger<SherpaDiarizador> log, RepositorioVozes? vozes = null) : IDiarizador
 {
     private const int TaxaAmostragem = 16_000;
 
@@ -35,15 +35,71 @@ public sealed partial class SherpaDiarizador(IOptions<OpcoesNexusMeet> opcoes, I
             && File.Exists(WhisperTranscritor.ResolverCaminho(config.ModeloEmbedding));
     }
 
-    public Task<IReadOnlyList<TrechoFalante>> DiarizarAsync(string caminhoAudio, Canal canal, CancellationToken ct)
+    public Task<ResultadoDiarizacao> DiarizarAsync(string caminhoAudio, Canal canal, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(caminhoAudio);
 
         // Biblioteca nativa síncrona: roda fora da thread que chamou
-        return Task.Run<IReadOnlyList<TrechoFalante>>(() => Diarizar(caminhoAudio, canal, ct), ct);
+        return Task.Run(() => Diarizar(caminhoAudio, canal, ct), ct);
     }
 
-    private List<TrechoFalante> Diarizar(string caminhoAudio, Canal canal, CancellationToken ct)
+    /// <summary>Nome do arquivo do modelo de embedding: impressões de modelos diferentes não são comparáveis.</summary>
+    public string ModeloImpressao => Path.GetFileName(config.ModeloEmbedding);
+
+    /// <summary>
+    /// Impressão de voz de um falante a partir dos trechos dele numa reunião (até 60 s de fala),
+    /// para cadastrar a voz. Lê só os trechos necessários do WAV.
+    /// </summary>
+    public Task<float[]> CalcularImpressaoAsync(string caminhoWav, Canal canal, IEnumerable<(TimeSpan Inicio, TimeSpan Fim)> trechos, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(caminhoWav);
+        var lista = trechos.ToList();
+        return Task.Run(() =>
+        {
+            var embedding = WhisperTranscritor.ResolverCaminho(config.ModeloEmbedding);
+            ConferirModelo(embedding, config.Sha256Embedding);
+            using var extrator = new SpeakerEmbeddingExtractor(new SpeakerEmbeddingExtractorConfig { Model = embedding, NumThreads = 2 });
+            using var fluxo = extrator.CreateStream();
+            using var leitor = new WaveFileReader(caminhoWav);
+            var formato = leitor.WaveFormat;
+            if (formato.SampleRate != TaxaAmostragem || (int)canal > formato.Channels)
+            {
+                throw new InvalidDataException("Áudio em formato inesperado.");
+            }
+
+            var usado = TimeSpan.Zero;
+            foreach (var (inicio, fim) in lista.Where(t => t.Fim - t.Inicio >= TimeSpan.FromSeconds(1)).OrderByDescending(t => t.Fim - t.Inicio))
+            {
+                ct.ThrowIfCancellationRequested();
+                var frames = (int)Math.Min((fim - inicio).TotalSeconds * TaxaAmostragem, TaxaAmostragem * 20);
+                leitor.Position = Math.Min((long)(inicio.TotalSeconds * TaxaAmostragem) * formato.BlockAlign, leitor.Length);
+                var intercalado = new float[frames * formato.Channels];
+                var lidas = leitor.ToSampleProvider().Read(intercalado.AsSpan());
+                var mono = new float[lidas / formato.Channels];
+                for (var i = 0; i < mono.Length; i++)
+                {
+                    mono[i] = intercalado[(i * formato.Channels) + ((int)canal - 1)];
+                }
+
+                fluxo.AcceptWaveform(TaxaAmostragem, mono);
+                usado += TimeSpan.FromSeconds((double)mono.Length / TaxaAmostragem);
+                if (usado >= TimeSpan.FromSeconds(60))
+                {
+                    break;
+                }
+            }
+
+            fluxo.InputFinished();
+            if (usado < TimeSpan.FromSeconds(5) || !extrator.IsReady(fluxo))
+            {
+                throw new InvalidDataException("Fala insuficiente para cadastrar a voz (mínimo de 5 segundos).");
+            }
+
+            return Normalizar(extrator.Compute(fluxo));
+        }, ct);
+    }
+
+    private ResultadoDiarizacao Diarizar(string caminhoAudio, Canal canal, CancellationToken ct)
     {
         var segmentacao = WhisperTranscritor.ResolverCaminho(config.ModeloSegmentacao);
         var embedding = WhisperTranscritor.ResolverCaminho(config.ModeloEmbedding);
@@ -100,8 +156,47 @@ public sealed partial class SherpaDiarizador(IOptions<OpcoesNexusMeet> opcoes, I
             }
         }
 
-        LogDiarizado(log, canal, globais.Count, trechos.Count);
-        return trechos;
+        var nomes = Reconhecer(globais, Path.GetFileName(embedding));
+        LogDiarizado(log, canal, globais.Count, trechos.Count, nomes.Count);
+        return new ResultadoDiarizacao(trechos, nomes);
+    }
+
+    /// <summary>
+    /// Compara cada falante com as vozes cadastradas (mesmo modelo). Cada voz cadastrada é usada no máximo
+    /// uma vez, começando pelos pares mais parecidos.
+    /// </summary>
+    private Dictionary<string, string> Reconhecer(List<VozGlobal> globais, string modelo)
+    {
+        var nomes = new Dictionary<string, string>();
+        IReadOnlyList<VozCadastrada> cadastradas;
+        try
+        {
+            cadastradas = vozes?.Listar().Where(v => v.Modelo == modelo).ToList() ?? [];
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            LogVozesIlegiveis(log, ex.GetType().Name);
+            return nomes;
+        }
+
+        var pares = from g in globais
+                    where g.Centro is not null
+                    from v in cadastradas
+                    where v.Impressao.Length == g.Centro!.Length
+                    let s = Cosseno(g.Centro!, v.Impressao)
+                    where s >= config.LimiarReconhecimento
+                    orderby s descending
+                    select (g.Id, v.Nome);
+        var usados = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (id, nome) in pares)
+        {
+            if (!nomes.ContainsKey(id) && usados.Add(nome))
+            {
+                nomes[id] = nome;
+            }
+        }
+
+        return nomes;
     }
 
     private void DiarizarBloco(BlocoAudio bloco, OfflineSpeakerDiarization diarizador, SpeakerEmbeddingExtractor extrator,
@@ -266,6 +361,9 @@ public sealed partial class SherpaDiarizador(IOptions<OpcoesNexusMeet> opcoes, I
         public int Amostras { get; set; } = 1;
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Diarização do canal {Canal}: {Falantes} falantes, {Trechos} trechos")]
-    private static partial void LogDiarizado(ILogger logger, Canal canal, int falantes, int trechos);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Diarização do canal {Canal}: {Falantes} falantes, {Trechos} trechos, {Reconhecidos} vozes reconhecidas")]
+    private static partial void LogDiarizado(ILogger logger, Canal canal, int falantes, int trechos, int reconhecidos);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Vozes cadastradas ilegíveis ({Tipo}); segue sem reconhecimento")]
+    private static partial void LogVozesIlegiveis(ILogger logger, string tipo);
 }

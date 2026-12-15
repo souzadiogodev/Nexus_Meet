@@ -6,6 +6,7 @@ using NexusMeet.Core.Abstractions;
 using NexusMeet.Core.Models;
 using NexusMeet.Core.Regras;
 using NexusMeet.Infrastructure.Configuracao;
+using NexusMeet.Infrastructure.Diarizacao;
 using NexusMeet.Infrastructure.Processamento;
 
 namespace NexusMeet.App;
@@ -23,6 +24,8 @@ internal sealed partial class FrmPrincipal : Form
     private readonly IGravador gravador;
     private readonly FilaProcessamento fila;
     private readonly EditorFalantes editorFalantes;
+    private readonly RepositorioVozes vozes;
+    private readonly CadastroVozes? cadastroVozes;
     private readonly OpcoesNexusMeet opcoes;
     private readonly ILogger<FrmPrincipal> log;
 
@@ -47,6 +50,7 @@ internal sealed partial class FrmPrincipal : Form
     private bool recarregando;
 
     public FrmPrincipal(IRepositorioReunioes repositorio, IGravador gravador, FilaProcessamento fila, EditorFalantes editorFalantes,
+        RepositorioVozes vozes, CadastroVozes cadastroVozes,
         IOptions<OpcoesNexusMeet> opcoes, ILogger<FrmPrincipal> log)
     {
         ArgumentNullException.ThrowIfNull(opcoes);
@@ -54,6 +58,9 @@ internal sealed partial class FrmPrincipal : Form
         this.gravador = gravador;
         this.fila = fila;
         this.editorFalantes = editorFalantes;
+        this.vozes = vozes;
+        var d = opcoes.Value.Diarizacao;
+        this.cadastroVozes = d.Ativa && SherpaDiarizador.ModelosDisponiveis(d) ? cadastroVozes : null;
         this.opcoes = opcoes.Value;
         this.log = log;
 
@@ -126,6 +133,9 @@ internal sealed partial class FrmPrincipal : Form
 
         var rodape = new StatusStrip();
         rodape.Items.Add(lblStatus);
+        var linkVozes = new ToolStripStatusLabel("Vozes cadastradas") { IsLink = true };
+        linkVozes.Click += (_, _) => AbrirVozes();
+        rodape.Items.Add(linkVozes);
 
         Controls.Add(lista);
         Controls.Add(formulario);
@@ -134,6 +144,7 @@ internal sealed partial class FrmPrincipal : Form
         var menuBandeja = new ContextMenuStrip();
         menuBandeja.Items.Add("Abrir", null, (_, _) => Restaurar());
         menuBandeja.Items.Add(menuGravar);
+        menuBandeja.Items.Add("Vozes cadastradas...", null, (_, _) => AbrirVozes());
         menuBandeja.Items.Add(new ToolStripSeparator());
         menuBandeja.Items.Add("Sair", null, (_, _) => Sair());
         menuGravar.Click += async (_, _) => await AlternarGravacaoAsync();
@@ -452,11 +463,18 @@ internal sealed partial class FrmPrincipal : Form
             return;
         }
 
-        using var tela = new FrmFalantes(editorFalantes, r);
+        using var tela = new FrmFalantes(editorFalantes, r, cadastroVozes);
         if (tela.ShowDialog(this) == DialogResult.OK)
         {
             await RecarregarAsync();
         }
+    }
+
+    private void AbrirVozes()
+    {
+        Restaurar();
+        using var tela = new FrmVozes(vozes);
+        tela.ShowDialog(this);
     }
 
     private async Task ReprocessarAsync()

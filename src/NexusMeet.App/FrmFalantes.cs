@@ -1,6 +1,7 @@
 using System.Globalization;
 using NexusMeet.Core.Models;
 using NexusMeet.Core.Regras;
+using NexusMeet.Infrastructure.Diarizacao;
 using NexusMeet.Infrastructure.Processamento;
 
 namespace NexusMeet.App;
@@ -14,6 +15,7 @@ internal sealed class FrmFalantes : Form
     private const int TamanhoExemplo = 120;
 
     private readonly EditorFalantes editor;
+    private readonly CadastroVozes? cadastro;
     private readonly Reuniao reuniao;
     private readonly DataGridView grade = new()
     {
@@ -30,10 +32,11 @@ internal sealed class FrmFalantes : Form
 
     private readonly Button btnSalvar = new() { Text = "Salvar", Width = 110, Height = 32 };
 
-    public FrmFalantes(EditorFalantes editor, Reuniao reuniao)
+    public FrmFalantes(EditorFalantes editor, Reuniao reuniao, CadastroVozes? cadastro)
     {
         ArgumentNullException.ThrowIfNull(reuniao);
         this.editor = editor;
+        this.cadastro = cadastro;
         this.reuniao = reuniao;
 
         Text = $"Falantes: {reuniao.Titulo}";
@@ -46,6 +49,14 @@ internal sealed class FrmFalantes : Form
         grade.Columns.Add(new DataGridViewTextBoxColumn { Name = "Id", Visible = false });
         grade.Columns.Add(new DataGridViewTextBoxColumn { Name = "Rotulo", HeaderText = "Falante", ReadOnly = true, Width = 110 });
         grade.Columns.Add(new DataGridViewTextBoxColumn { Name = "Nome", HeaderText = "Nome", Width = 180, MaxInputLength = 60 });
+        grade.Columns.Add(new DataGridViewCheckBoxColumn
+        {
+            Name = "Lembrar",
+            HeaderText = "Lembrar voz",
+            Width = 100,
+            ToolTipText = "Reconhecer esta pessoa automaticamente nas próximas reuniões (exige o consentimento dela)",
+            Visible = cadastro is not null && reuniao.Estado.Audio?.Arquivo is not null,
+        });
         grade.Columns.Add(new DataGridViewTextBoxColumn
         {
             Name = "Exemplo",
@@ -88,7 +99,10 @@ internal sealed class FrmFalantes : Form
                     exemplo = string.Concat(exemplo.AsSpan(0, TamanhoExemplo), "...");
                 }
 
-                grade.Rows.Add(id, Falantes.RotuloPadrao(id), nome ?? "", exemplo);
+                var linha = grade.Rows[grade.Rows.Add(id, Falantes.RotuloPadrao(id), nome ?? "", false, exemplo)];
+
+                // Só falantes separados pela diarização (canal do sistema) podem ter a voz cadastrada
+                linha.Cells["Lembrar"].ReadOnly = !(id.Length > 1 && id[0] == 'F');
             }
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
@@ -107,6 +121,55 @@ internal sealed class FrmFalantes : Form
         _ => "8" + id,
     };
 
+    /// <summary>Cadastra as vozes marcadas, depois de confirmar o consentimento (RN24).</summary>
+    private async Task LembrarVozesAsync()
+    {
+        if (cadastro is null)
+        {
+            return;
+        }
+
+        var marcadas = grade.Rows.Cast<DataGridViewRow>()
+            .Where(r => r.Cells["Lembrar"].Value is true && !string.IsNullOrWhiteSpace(r.Cells["Nome"].Value as string))
+            .Select(r => (Id: (string)r.Cells["Id"].Value!, Nome: ((string)r.Cells["Nome"].Value!).Trim()))
+            .ToList();
+        if (marcadas.Count == 0)
+        {
+            return;
+        }
+
+        var confirmacao = MessageBox.Show(this,
+            $"Guardar a impressão de voz de: {string.Join(", ", marcadas.Select(m => m.Nome))}?\n\n" +
+            "Impressão de voz é dado biométrico (LGPD, art. 11). Confirme que cada pessoa autorizou.\n" +
+            "Fica só neste computador, criptografada, e pode ser apagada em \"Vozes cadastradas\".",
+            "Consentimento", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+        if (confirmacao != DialogResult.Yes)
+        {
+            return;
+        }
+
+        UseWaitCursor = true;
+        var falhas = new List<string>();
+        foreach (var (id, nome) in marcadas)
+        {
+            try
+            {
+                await cadastro.CadastrarAsync(reuniao, id, nome, consentimento: true, CancellationToken.None);
+            }
+            catch (Exception ex) when (ex is RegraNegocioException or InvalidDataException or IOException or FileNotFoundException)
+            {
+                falhas.Add($"{nome}: {ex.Message}");
+            }
+        }
+
+        UseWaitCursor = false;
+        if (falhas.Count > 0)
+        {
+            MessageBox.Show(this, "Algumas vozes não foram cadastradas:\n" + string.Join("\n", falhas), Text,
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+    }
+
     private async Task SalvarAsync()
     {
         grade.EndEdit();
@@ -118,6 +181,7 @@ internal sealed class FrmFalantes : Form
         try
         {
             await editor.RenomearAsync(reuniao.Cliente, reuniao.Id, nomes, CancellationToken.None);
+            await LembrarVozesAsync();
             DialogResult = DialogResult.OK;
             Close();
         }

@@ -104,7 +104,9 @@ internal static class Program
         s.AddSingleton<IAlinhador, AlinhadorPorTempo>();
         s.AddSingleton<IExportador, JsonExportador>();
         s.AddSingleton<IExportador, MarkdownExportador>();
+        s.AddSingleton(_ => new RepositorioVozes());
         s.AddSingleton<SherpaDiarizador>();
+        s.AddSingleton<CadastroVozes>();
         s.AddSingleton<ProcessadorReuniao>(sp =>
         {
             // Fase 2: diarização só entra se estiver ativa e com os modelos baixados

@@ -47,7 +47,7 @@ public sealed class DiarizacaoTests : IDisposable
         var (audio, turnos) = MontarDialogo(dialogo!, repeticoes: 3);
         var diarizador = new SherpaDiarizador(Options.Create(new OpcoesNexusMeet { Diarizacao = opcoes }), NullLogger<SherpaDiarizador>.Instance);
 
-        var trechos = await diarizador.DiarizarAsync(audio, Canal.Sistema, ct);
+        var trechos = (await diarizador.DiarizarAsync(audio, Canal.Sistema, ct)).Trechos;
 
         // Cada turno recebe o falante com maior sobreposição
         var atribuidos = turnos.Select(t => (t.Voz, Id: trechos
@@ -59,6 +59,64 @@ public sealed class DiarizacaoTests : IDisposable
         Assert.Single(idsA);
         Assert.Single(idsB);
         Assert.NotEqual(idsA[0], idsB[0]);
+    }
+
+    [Fact]
+    public void Vozes_ficam_criptografadas_e_exigem_consentimento()
+    {
+        var arquivo = Path.Combine(pasta, "vozes.dat");
+        var repo = new RepositorioVozes(arquivo);
+        var impressao = SherpaDiarizador.Normalizar([.. Enumerable.Range(1, 192).Select(i => (float)i)]);
+
+        Assert.Throws<NexusMeet.Core.Regras.RegraNegocioException>(() =>
+            repo.Salvar(new VozCadastrada("Ana Teste", impressao, "m.onnx", DateTimeOffset.Now), consentimento: false));
+
+        repo.Salvar(new VozCadastrada("Ana Teste", impressao, "m.onnx", DateTimeOffset.Now), consentimento: true);
+        repo.Salvar(new VozCadastrada(" ana teste ", impressao, "m.onnx", DateTimeOffset.Now), consentimento: true); // substitui
+
+        Assert.Single(new RepositorioVozes(arquivo).Listar());
+        var bruto = File.ReadAllBytes(arquivo);
+        Assert.DoesNotContain("Ana", System.Text.Encoding.UTF8.GetString(bruto), StringComparison.OrdinalIgnoreCase); // DPAPI: nada legível no disco
+
+        Assert.True(repo.Remover("ANA TESTE"));
+        Assert.Empty(repo.Listar());
+    }
+
+    [Fact]
+    public void Arquivo_de_vozes_adulterado_da_erro_claro()
+    {
+        var arquivo = Path.Combine(pasta, "vozes.dat");
+        File.WriteAllBytes(arquivo, [1, 2, 3, 4]);
+        Assert.Throws<InvalidDataException>(() => new RepositorioVozes(arquivo).Listar());
+    }
+
+    /// <summary>Cadastra a voz A a partir do próprio diálogo e confere se ela é reconhecida (e a B não).</summary>
+    [Fact]
+    public async Task Integracao_reconhece_voz_cadastrada()
+    {
+        var modelos = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "models"));
+        var opcoes = new OpcoesDiarizacao
+        {
+            ModeloSegmentacao = Path.Combine(modelos, "pyannote-segmentation-3-0.onnx"),
+            ModeloEmbedding = Path.Combine(modelos, "3dspeaker-eres2net-base.onnx"),
+        };
+        var dialogo = Environment.GetEnvironmentVariable("NEXUSMEET_DIALOGO");
+        Assert.SkipUnless(SherpaDiarizador.ModelosDisponiveis(opcoes) && Directory.Exists(dialogo), "Modelos ou NEXUSMEET_DIALOGO ausentes.");
+
+        var (audio, turnos) = MontarDialogo(dialogo!, repeticoes: 2);
+        var vozes = new RepositorioVozes(Path.Combine(pasta, "vozes.dat"));
+        var diarizador = new SherpaDiarizador(Options.Create(new OpcoesNexusMeet { Diarizacao = opcoes }), NullLogger<SherpaDiarizador>.Instance, vozes);
+
+        var impressao = await diarizador.CalcularImpressaoAsync(audio, Canal.Sistema, turnos.Where(t => t.Voz == 0).Select(t => (t.Inicio, t.Fim)), ct);
+        vozes.Salvar(new VozCadastrada("Bruno", impressao, diarizador.ModeloImpressao, DateTimeOffset.Now), consentimento: true);
+
+        var resultado = await diarizador.DiarizarAsync(audio, Canal.Sistema, ct);
+
+        var idDeA = resultado.Trechos
+            .Select(x => (x.FalanteId, Tempo: Sobreposicao(turnos[0].Inicio, turnos[0].Fim, x.Inicio, x.Fim)))
+            .OrderByDescending(x => x.Tempo).First().FalanteId;
+        Assert.Equal("Bruno", resultado.NomesReconhecidos[idDeA]);
+        Assert.Single(resultado.NomesReconhecidos); // a voz B não foi confundida com a A
     }
 
     private static TimeSpan Sobreposicao(TimeSpan a0, TimeSpan a1, TimeSpan b0, TimeSpan b1)

@@ -41,7 +41,13 @@ public interface ITranscritor
 /// <summary>Identifica quem falou quando (Fase 2).</summary>
 public interface IDiarizador
 {
-    Task<IReadOnlyList<TrechoFalante>> DiarizarAsync(string caminhoAudio, Canal canal, CancellationToken ct);
+    Task<ResultadoDiarizacao> DiarizarAsync(string caminhoAudio, Canal canal, CancellationToken ct);
+}
+
+/// <summary>Trechos de cada falante e, se houver vozes cadastradas, os nomes reconhecidos (id do falante → nome).</summary>
+public sealed record ResultadoDiarizacao(IReadOnlyList<TrechoFalante> Trechos, IReadOnlyDictionary<string, string> NomesReconhecidos)
+{
+    public static ResultadoDiarizacao Vazio { get; } = new([], new Dictionary<string, string>());
 }
 
 /// <summary>Atribui falantes aos segmentos e remove ruídos (RN14, RN15).</summary>

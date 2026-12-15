@@ -76,15 +76,33 @@ public sealed class ProcessamentoTests : IDisposable
             [new MarkdownExportador(), new JsonExportador(TimeProvider.System)],
             Options.Create(opcoes), TimeProvider.System, NullLogger<ProcessadorReuniao>.Instance, diarizador);
 
-    private sealed class DiarizadorFalso(Func<IReadOnlyList<TrechoFalante>> acao) : IDiarizador
+    private sealed class DiarizadorFalso(Func<IReadOnlyList<TrechoFalante>> acao, Dictionary<string, string>? nomes = null) : IDiarizador
     {
         public int Chamadas { get; private set; }
 
-        public Task<IReadOnlyList<TrechoFalante>> DiarizarAsync(string caminhoAudio, Canal canal, CancellationToken ct)
+        public Task<ResultadoDiarizacao> DiarizarAsync(string caminhoAudio, Canal canal, CancellationToken ct)
         {
             Chamadas++;
-            return Task.FromResult(acao());
+            return Task.FromResult(new ResultadoDiarizacao(acao(), nomes ?? []));
         }
+    }
+
+    [Fact]
+    public async Task Voz_reconhecida_preenche_nome_sem_sobrescrever_o_do_usuario()
+    {
+        var r = await CriarGravadaAsync();
+        var diarizador = new DiarizadorFalso(() => [new TrechoFalante(TimeSpan.Zero, TimeSpan.FromHours(1), "F1")], new() { ["F1"] = "Ana" });
+
+        await Processador(TranscritorFalso.ComFala(), diarizador: diarizador).ProcessarAsync(r, ct);
+        var pronta = await RelerAsync(r);
+        Assert.Equal("Ana", pronta.Estado.Falantes["F1"]);
+
+        // Usuário corrige para Bruno e reprocessa: o nome dado pelo usuário vence
+        pronta.RenomearFalante("F1", "Bruno");
+        pronta.PrepararReprocessamento();
+        await repo.SalvarAsync(pronta, ct);
+        await Processador(TranscritorFalso.ComFala(), diarizador: diarizador).ProcessarAsync(pronta, ct);
+        Assert.Equal("Bruno", (await RelerAsync(r)).Estado.Falantes["F1"]);
     }
 
     [Fact]

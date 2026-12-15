@@ -97,6 +97,9 @@ public sealed class OpcoesDiarizacao
     /// <summary>Similaridade de voz (0–1) para considerar o mesmo falante em blocos diferentes.</summary>
     public float LimiarMesmoFalante { get; set; } = 0.55f;
 
+    /// <summary>Similaridade mínima (0–1) para dar o nome de uma voz cadastrada a um falante.</summary>
+    public float LimiarReconhecimento { get; set; } = 0.6f;
+
     /// <summary>Tamanho dos blocos (1–30 min). Limita a memória (20 min ≈ 77 MB).</summary>
     public int MinutosPorBloco { get; set; } = 20;
 

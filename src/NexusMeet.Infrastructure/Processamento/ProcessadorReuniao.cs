@@ -99,10 +99,19 @@ public sealed partial class ProcessadorReuniao(
                 segmentos.AddRange(await transcritor.TranscreverAsync(entrada, canal, ct));
             }
 
-            var trechos = await DiarizarAsync(reuniao, entrada, ct);
+            var diarizacao = await DiarizarAsync(reuniao, entrada, ct);
 
-            var alinhados = alinhador.Alinhar(segmentos, trechos);
+            var alinhados = alinhador.Alinhar(segmentos, diarizacao.Trechos);
             var falantes = MontarFalantes(reuniao, alinhados);
+
+            // Vozes cadastradas: preenche só quem ainda não tem nome (não sobrescreve o que o usuário definiu)
+            foreach (var (id, nome) in diarizacao.NomesReconhecidos)
+            {
+                if (falantes.TryGetValue(id, out var atual) && atual is null)
+                {
+                    falantes[id] = nome;
+                }
+            }
 
             // RN16: precisa marcar Pronto antes de exportar para o modelo/falantes saírem nos arquivos
             reuniao.MarcarPronto(transcritor.Modelo, falantes);
@@ -245,11 +254,11 @@ public sealed partial class ProcessadorReuniao(
     /// Fase 2: separa os falantes do canal 2 em reuniões online. É um extra: se falhar,
     /// a transcrição segue com "Outros" em vez de perder a reunião.
     /// </summary>
-    private async Task<IReadOnlyList<TrechoFalante>> DiarizarAsync(Reuniao reuniao, string audio, CancellationToken ct)
+    private async Task<ResultadoDiarizacao> DiarizarAsync(Reuniao reuniao, string audio, CancellationToken ct)
     {
         if (diarizador is null || reuniao.Estado.Tipo != TipoReuniao.Online)
         {
-            return [];
+            return ResultadoDiarizacao.Vazio;
         }
 
         try
@@ -259,7 +268,7 @@ public sealed partial class ProcessadorReuniao(
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
             LogDiarizacaoFalhou(log, reuniao.Id, ex.GetType().Name);
-            return [];
+            return ResultadoDiarizacao.Vazio;
         }
     }
 
