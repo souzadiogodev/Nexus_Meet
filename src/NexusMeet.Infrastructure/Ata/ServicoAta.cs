@@ -1,4 +1,3 @@
-using Anthropic.Exceptions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NexusMeet.Core.Abstractions;
@@ -78,17 +77,20 @@ public sealed partial class ServicoAta(
         }
     }
 
-    /// <summary>Do mais específico para o mais geral (o SDK já tentou de novo nos erros temporários).</summary>
     private static string Mensagem(Exception ex) => ex switch
     {
-        AnthropicUnauthorizedException or AnthropicForbiddenException =>
-            "Credencial da API do Claude ausente ou inválida. Rode \"ant auth login\" ou defina ANTHROPIC_API_KEY.",
-        AnthropicRateLimitException => "Limite de uso da API atingido. Tente de novo em alguns minutos.",
-        AnthropicOverloadedException or Anthropic5xxException => "A API do Claude está indisponível agora. Tente mais tarde.",
-        AnthropicBadRequestException => "A API recusou o pedido (verifique o modelo configurado e os créditos da conta).",
-        AnthropicIOException or TaskCanceledException or HttpRequestException => "Sem conexão com a API do Claude.",
-        AnthropicApiException => "A API do Claude devolveu um erro.",
-        InvalidOperationException => ex.Message, // mensagens nossas (reunião longa demais, recusa, resposta vazia)
+        FalhaResumoException f => f.Motivo switch
+        {
+            MotivoFalhaResumo.Credencial => "Credencial da API ausente ou inválida. Rode \"ant auth login\" ou defina ANTHROPIC_API_KEY.",
+            MotivoFalhaResumo.LimiteDeUso => "Limite de uso da API atingido. Tente de novo em alguns minutos.",
+            MotivoFalhaResumo.Indisponivel => "A API está indisponível agora. Tente mais tarde.",
+            MotivoFalhaResumo.PedidoRecusado => "A API recusou o pedido (verifique o modelo configurado e os créditos da conta).",
+            MotivoFalhaResumo.SemConexao => "Sem conexão com a API.",
+            MotivoFalhaResumo.ConteudoRecusado => "O modelo recusou gerar a ata desta reunião.",
+            MotivoFalhaResumo.EntradaGrandeDemais => "Reunião longa demais para gerar a ata automaticamente.",
+            MotivoFalhaResumo.RespostaVazia => "A resposta veio vazia.",
+            _ => "A API devolveu um erro.",
+        },
         IOException or InvalidDataException or UnauthorizedAccessException => "Não foi possível ler a transcrição ou gravar a ata.",
         _ => "Não foi possível gerar a ata.",
     };

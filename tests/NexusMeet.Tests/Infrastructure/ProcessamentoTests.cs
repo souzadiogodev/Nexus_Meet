@@ -338,12 +338,19 @@ public sealed class ProcessamentoTests : IDisposable
     {
         var r = await CriarProntaComFalanteAsync();
 
-        var semRede = await Ata(new ResumidorFalso(() => throw new HttpRequestException("dns")), ativa: true).GerarAsync(r.Cliente, r.Id, ct);
-        var recusa = await Ata(new ResumidorFalso(() => throw new InvalidOperationException("O modelo recusou gerar a ata desta reunião.")), ativa: true).GerarAsync(r.Cliente, r.Id, ct);
+        var semRede = await Ata(new ResumidorFalso(() => throw new FalhaResumoException(MotivoFalhaResumo.SemConexao)), ativa: true).GerarAsync(r.Cliente, r.Id, ct);
+        var recusa = await Ata(new ResumidorFalso(() => throw new FalhaResumoException(MotivoFalhaResumo.ConteudoRecusado)), ativa: true).GerarAsync(r.Cliente, r.Id, ct);
 
-        Assert.Equal("Sem conexão com a API do Claude.", semRede.Mensagem);
+        Assert.Equal("Sem conexão com a API.", semRede.Mensagem);
         Assert.Contains("recusou", recusa.Mensagem, StringComparison.Ordinal);
         Assert.False(File.Exists(Path.Combine(repo.ObterPasta(r), "ata.md")));
+    }
+
+    [Fact]
+    public void Erros_de_rede_viram_motivo_sem_conexao_e_desconhecidos_nao_sao_traduzidos()
+    {
+        Assert.Equal(MotivoFalhaResumo.SemConexao, ResumidorClaude.Traduzir(new HttpRequestException("dns")));
+        Assert.Null(ResumidorClaude.Traduzir(new InvalidOperationException()));
     }
 
     [Fact]

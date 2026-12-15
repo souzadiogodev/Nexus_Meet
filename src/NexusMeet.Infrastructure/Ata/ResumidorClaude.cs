@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Anthropic;
+using Anthropic.Exceptions;
 using Anthropic.Models.Beta.Messages;
 using Microsoft.Extensions.Options;
 using NexusMeet.Core.Abstractions;
@@ -46,10 +47,10 @@ public sealed class ResumidorClaude(IOptions<OpcoesNexusMeet> opcoes) : IResumid
         var texto = MontarEntrada(reuniao, segmentos);
         if (texto.Length > config.MaxCaracteres)
         {
-            throw new InvalidOperationException("Reunião longa demais para gerar a ata automaticamente.");
+            throw new FalhaResumoException(MotivoFalhaResumo.EntradaGrandeDemais);
         }
 
-        var resposta = await cliente.Value.Beta.Messages.Create(new MessageCreateParams
+        var resposta = await ChamarApiAsync(new MessageCreateParams
         {
             Model = config.Modelo,
             MaxTokens = 16_000,
@@ -62,17 +63,45 @@ public sealed class ResumidorClaude(IOptions<OpcoesNexusMeet> opcoes) : IResumid
 
         if (resposta.StopReason == "refusal")
         {
-            throw new InvalidOperationException("O modelo recusou gerar a ata desta reunião.");
+            throw new FalhaResumoException(MotivoFalhaResumo.ConteudoRecusado);
         }
 
         var ata = string.Concat(resposta.Content.Select(b => b.Value).OfType<BetaTextBlock>().Select(t => t.Text)).Trim();
         if (ata.Length == 0)
         {
-            throw new InvalidOperationException("A resposta veio vazia.");
+            throw new FalhaResumoException(MotivoFalhaResumo.RespostaVazia);
         }
 
         return resposta.StopReason == "max_tokens" ? ata + "\n\n_(Ata incompleta: limite de tamanho da resposta.)_" : ata;
     }
+
+    /// <summary>Traduz os erros do SDK para <see cref="MotivoFalhaResumo"/> (o SDK já tentou de novo nos temporários).</summary>
+    private async Task<BetaMessage> ChamarApiAsync(MessageCreateParams parametros, CancellationToken ct)
+    {
+        try
+        {
+            return await cliente.Value.Beta.Messages.Create(parametros, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (Traduzir(ex) is { } motivo)
+        {
+            throw new FalhaResumoException(motivo, ex);
+        }
+    }
+
+    internal static MotivoFalhaResumo? Traduzir(Exception ex) => ex switch
+    {
+        AnthropicUnauthorizedException or AnthropicForbiddenException => MotivoFalhaResumo.Credencial,
+        AnthropicRateLimitException => MotivoFalhaResumo.LimiteDeUso,
+        AnthropicOverloadedException or Anthropic5xxException => MotivoFalhaResumo.Indisponivel,
+        AnthropicBadRequestException => MotivoFalhaResumo.PedidoRecusado,
+        AnthropicIOException or TaskCanceledException or HttpRequestException => MotivoFalhaResumo.SemConexao,
+        AnthropicApiException => MotivoFalhaResumo.Outro,
+        _ => null,
+    };
 
     internal static string MontarEntrada(Reuniao reuniao, IReadOnlyList<Segmento> segmentos)
     {
