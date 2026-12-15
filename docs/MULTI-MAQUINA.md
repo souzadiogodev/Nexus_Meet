@@ -7,11 +7,15 @@
 
 | Config | Notebook | PC |
 |---|---|---|
-| `Whisper.Modelo` | `ggml-small` | `ggml-medium` / `large-v3-turbo` |
+| `Whisper.Modelo` | `ggml-medium` | `ggml-medium` / `large-v3-turbo` |
 | `Whisper.UsarGpu` | false | true (se tiver NVIDIA) |
 | `Processamento.AutoProcessar` | false (recomendado) | true |
 | `NomeUsuario` | Ana | Ana |
-| `Audio.DispositivoMicrofone` | mic do notebook / USB | mic do PC |
+| `Audio.DispositivoMicrofone` | `null` (escolher na tela) | `null` (escolher na tela) |
+
+O **microfone** se escolhe na tela principal (campo "Microfone"). A escolha fica salva **só naquela máquina**, em `%LOCALAPPDATA%\NexusMeet\preferencias.json`, fora da pasta sincronizada e do git. Assim o notebook usa o mic dele (mesmo com fone Bluetooth conectado) e o PC usa o padrão, com o mesmo `appsettings.json`. Ordem de prioridade: escolha na tela > `Audio.DispositivoMicrofone` > padrão de comunicações do Windows.
+
+> Com um fone Bluetooth conectado, o "padrão do Windows" passa a ser o mic do fone, que tem qualidade de telefone (ver `RESULTADOS-NOTEBOOK.md`, seção 5b). A tela mostra entre parênteses qual é o padrão atual.
 
 4. `PastaRaiz` apontando para uma pasta sincronizada (OneDrive / Google Drive / Dropbox).
 

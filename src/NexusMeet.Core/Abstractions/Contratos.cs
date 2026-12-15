@@ -7,6 +7,12 @@ public interface IGravador : IAsyncDisposable
 {
     bool Gravando { get; }
 
+    /// <summary>
+    /// Microfone da próxima gravação: nome do dispositivo (exato ou parte dele) ou null para o padrão do Windows.
+    /// Não afeta uma gravação em andamento.
+    /// </summary>
+    string? Microfone { get; set; }
+
     /// <summary>Níveis de pico (0–1) de cada canal, emitidos durante a gravação.</summary>
     event EventHandler<NiveisAudio>? NiveisAlterados;
 
