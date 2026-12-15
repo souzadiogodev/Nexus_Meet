@@ -34,7 +34,7 @@ public sealed partial class RepositorioEmPastas : IRepositorioReunioes
         }
 
         raizReunioes = Path.Combine(Path.GetFullPath(pastaRaiz), NomePastaReunioes);
-        maquina = Environment.MachineName.ToLowerInvariant();
+        maquina = opcoes.Value.MaquinaEfetiva;
         this.relogio = relogio;
         this.log = log;
     }
