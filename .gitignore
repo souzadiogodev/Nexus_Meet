@@ -1,0 +1,17 @@
+bin/
+obj/
+.vs/
+*.user
+/models/
+/Reunioes/
+*.wav
+!tests/fixtures/*.wav
+*.opus
+logs/
+appsettings.Local.json
+# Regras locais do assistente de código (não versionar)
+regras.md
+CLAUDE.md
+.claude/
+node_modules/
+tools/docs-pdf/.build/

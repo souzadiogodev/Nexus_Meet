@@ -1,0 +1,76 @@
+# Nexus Meet
+
+Gravador e transcritor de reuniões **100% local** para Windows, da NSI (Nexus Software Intelligence).
+
+Grava reuniões online e presenciais pelo notebook ou PC, transcreve com Whisper, identifica quem está falando e salva tudo em pastas por cliente. Os resumos, atas e perguntas sobre o histórico ficam com o Claude, que lê essas pastas.
+
+## Por que
+
+- As ferramentas prontas limitam minutos (Otter: 300 min/mês no grátis) ou cobram por usuário.
+- O áudio dos clientes fica na máquina (LGPD).
+- Pode virar um produto da NSI ou um módulo de outros sistemas.
+
+## Como funciona
+
+```
+Mic + Áudio do sistema ─► Gravação (2 canais) ─► Fila de processamento
+                                                   1. Transcrição (Whisper.net)
+                                                   2. Diarização  (sherpa-onnx)
+                                                   3. Alinhamento texto + falante
+                                                   4. Exportação  (.md / .json)
+                                                          │
+                                                          ▼
+                                    Reunioes/<Cliente>/<AAAA-MM-DD_HHmm_titulo>/
+                                                          │
+                                                          ▼
+                                    Claude (pasta conectada ou MCP próprio)
+```
+
+## Documentação
+
+📄 **[Documentação completa em PDF](docs/pdf/Nexus-Meet-Documentacao.pdf)** · 📚 [Índice da documentação](docs/README.md)
+
+| Análise | Projeto técnico | Operação |
+|---|---|---|
+| [Requisitos](docs/REQUISITOS.md) | [Arquitetura](docs/ARQUITETURA.md) | [Multi-máquina](docs/MULTI-MAQUINA.md) |
+| [Casos de uso](docs/CASOS-DE-USO.md) | [Diagrama de classes](docs/DIAGRAMA-DE-CLASSES.md) | [LGPD](docs/LGPD.md) |
+| [Regras de negócio](docs/REGRAS-DE-NEGOCIO.md) | [Modelo de dados](docs/MODELO-DE-DADOS.md) | [Roadmap](docs/ROADMAP.md) |
+| [Fluxogramas](docs/FLUXOGRAMAS.md) | [Stack](docs/STACK.md) | [Organogramas](docs/ORGANOGRAMAS.md) |
+| [Glossário](docs/GLOSSARIO.md) | | |
+
+## Estrutura
+
+```
+docs/                        Documentação (.md + pdf/)
+src/
+  NexusMeet.Core/            Modelos e interfaces (sem pacotes externos)
+  NexusMeet.Infrastructure/  Áudio, Whisper, diarização, exportação, persistência, fila
+  NexusMeet.App/             Interface WinForms
+tests/
+  NexusMeet.Tests/           Testes automatizados
+  fixtures/                  Áudios curtos de teste
+tools/
+  ValidacaoWhisper/          Console da Fase 0 (medir tempo de transcrição)
+  docs-pdf/                  Gera o PDF da documentação
+models/                      Modelos Whisper/sherpa (local, fora do git)
+```
+
+## Requisitos
+
+- Windows 10/11 x64
+- .NET 10 SDK ou superior (para desenvolver; o app publicado é self-contained)
+- Modelos baixados em `models/` (ver [docs/STACK.md](docs/STACK.md))
+
+## Status
+
+🚧 Fase 0 (validação): ainda não começada. Ver [docs/ROADMAP.md](docs/ROADMAP.md).
+
+### Últimas atualizações
+- Exemplos da documentação usam nomes fictícios.
+- Documentação completa do projeto (requisitos, casos de uso, regras de negócio, fluxogramas, diagramas, modelo de dados) e PDF consolidado.
+- Estrutura de pastas da solução criada (`src/`, `tests/`, `tools/`), ainda sem código.
+- Gerador do PDF da documentação em `tools/docs-pdf`.
+
+## Licença
+
+[MIT](LICENSE).

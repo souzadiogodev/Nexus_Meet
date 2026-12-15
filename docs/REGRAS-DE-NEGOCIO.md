@@ -1,0 +1,45 @@
+# Regras de Negócio
+
+Regras que o sistema deve respeitar independentemente da tecnologia usada. Cada regra tem um identificador único (`RNxx`), citado nos [Casos de Uso](CASOS-DE-USO.md) e no código.
+
+## Gravação
+
+| ID | Regra |
+|---|---|
+| **RN01** | Toda reunião pertence a exatamente **um cliente**. |
+| **RN02** | Não é permitido iniciar uma gravação sem **consentimento** confirmado; o valor fica registrado em `meta.json` (`consentimento = true`). |
+| **RN03** | O título é obrigatório, com 3 a 100 caracteres. |
+| **RN04** | Cada máquina pode ter **uma única gravação ativa** por vez. |
+| **RN05** | O identificador da reunião segue o formato `AAAA-MM-DD_HHmm_<slug>`. O slug é o título em minúsculas, sem acentos, com espaços e caracteres inválidos trocados por `-`, até 50 caracteres. Em caso de colisão, acrescenta-se `-2`, `-3`... |
+| **RN06** | O canal 1 é sempre o **microfone** e o canal 2 é sempre o **áudio do sistema**. Em reunião presencial, o canal 2 é ignorado se estiver em silêncio. |
+| **RN07** | O status só muda para `Gravado` **depois** que o arquivo de áudio está fechado e com o tamanho e o hash registrados no `meta.json`. |
+| **RN08** | Gravações com menos de **10 segundos** de áudio útil são descartadas, com aviso ao usuário. |
+
+## Processamento
+
+| ID | Regra |
+|---|---|
+| **RN09** | Só entram na fila reuniões com status `Gravado` cujo áudio local confere com o tamanho e o hash do `meta.json` (sincronização completa). |
+| **RN10** | Ao iniciar o processamento, a máquina grava `Processando`, seu nome em `maquina` e a hora em `processandoDesde`. |
+| **RN11** | Uma reunião em `Processando` há mais de `RetomarProcessandoAposHoras` (padrão 6 h) pode ser retomada por outra máquina. |
+| **RN12** | Trechos sem voz (VAD) não são enviados ao transcritor. |
+| **RN13** | Uma reunião é processada no máximo `MaxTentativas` vezes (padrão 3) de forma automática; depois fica em `Erro` até o usuário pedir reprocessamento, que zera o contador. |
+| **RN14** | Segmentos do canal 1 recebem o falante `NomeUsuario` da configuração ("Você" se vazio). Na Fase 1, segmentos do canal 2 recebem "Outros". Na Fase 2, recebem o falante diarizado com **maior sobreposição de tempo**. |
+| **RN15** | Se dois segmentos de canais diferentes tiverem texto com similaridade ≥ 80% e começarem com menos de 2 s de diferença, mantém-se apenas o do canal 2 (eco). |
+| **RN16** | Uma reunião só fica `Pronto` quando `transcricao.md` **e** `transcricao.json` foram gravados com sucesso. |
+
+## Recuperação e multi-máquina
+
+| ID | Regra |
+|---|---|
+| **RN17** | Ao abrir o app, reuniões em `Gravando` **desta máquina** têm o cabeçalho do WAV reparado e passam para `Gravado`. |
+| **RN18** | Ao abrir o app, reuniões em `Processando` **desta máquina** voltam para `Gravado`. |
+| **RN19** | Renomear um falante altera apenas o mapa `falantes` do `meta.json` e regera o `.md`/`.json`; o áudio e os tempos não mudam. |
+
+## Retenção e privacidade
+
+| ID | Regra |
+|---|---|
+| **RN20** | Áudios com mais de `ApagarAudioAposDias` (padrão 90) são apagados; a transcrição e o `meta.json` são mantidos, com `audio.arquivo = null`. |
+| **RN21** | Nenhum áudio sai da máquina por ação do app. Apenas o texto pode ser lido por ferramentas externas (Claude/MCP), por decisão do usuário. |
+| **RN22** | Um pedido de exclusão de participante é atendido apagando a pasta inteira da reunião. |

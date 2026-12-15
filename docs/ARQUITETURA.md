@@ -1,0 +1,191 @@
+# Arquitetura
+
+## Princípios
+
+1. **Tudo local**: gravação, transcrição e diarização rodam na máquina. A nuvem não é obrigatória.
+2. **Processar depois de gravar**: sem tempo real. É mais simples e mais preciso. Ao clicar em Parar, a reunião entra na fila.
+3. **Interfaces no Core**: dá para trocar o Whisper por uma API, ou o sherpa pelo pyannote, sem mexer na UI.
+4. **Arquivos em vez de banco**: pastas + JSON + Markdown. O Claude lê direto. O SQLite só entra se a busca ficar lenta.
+5. **Começar simples**: cada fase precisa ser útil sozinha (ver [ROADMAP.md](ROADMAP.md)).
+
+## Solução
+
+```
+NexusMeet.sln
+├─ src/
+│  ├─ NexusMeet.Core              // sem dependências externas
+│  │  ├─ Models/
+│  │  │  ├─ Reuniao.cs            (Id, Cliente, Titulo, Inicio, Duracao, Status, Participantes)
+│  │  │  ├─ Segmento.cs           (Inicio, Fim, Falante, Texto, Canal)
+│  │  │  ├─ Falante.cs            (Id, Nome?, Origem: Microfone|Sistema|Diarizado)
+│  │  │  └─ StatusReuniao.cs      (Gravando, Gravado, Processando, Pronto, Erro)
+│  │  └─ Abstractions/
+│  │     ├─ IGravador.cs
+│  │     ├─ ITranscritor.cs
+│  │     ├─ IDiarizador.cs
+│  │     ├─ IAlinhador.cs
+│  │     ├─ IExportador.cs
+│  │     └─ IRepositorioReunioes.cs
+│  │
+│  ├─ NexusMeet.Infrastructure
+│  │  ├─ Audio/GravadorNAudio.cs             (WASAPI mic + loopback, 2 canais)
+│  │  ├─ Transcricao/WhisperTranscritor.cs   (Whisper.net)
+│  │  ├─ Diarizacao/SherpaDiarizador.cs      (sherpa-onnx)
+│  │  ├─ Alinhamento/AlinhadorPorTempo.cs
+│  │  ├─ Exportacao/MarkdownExportador.cs
+│  │  ├─ Exportacao/JsonExportador.cs
+│  │  ├─ Persistencia/RepositorioEmPastas.cs
+│  │  └─ Processamento/FilaProcessamento.cs  (BackgroundService)
+│  │
+│  ├─ NexusMeet.App                // WinForms
+│  │  ├─ Program.cs                (Host + DI + config)
+│  │  ├─ FrmPrincipal              (Cliente ▼ | Título | Gravar/Parar | lista + status)
+│  │  └─ FrmFalantes               (renomear "Falante 2" → "Bruno")
+│  │
+│  └─ NexusMeet.Mcp (fase 3)       // servidor MCP opcional
+│     └─ Tools: listar_reunioes, buscar, obter_reuniao
+│
+└─ tests/
+   └─ NexusMeet.Tests              (alinhador, exportadores, repositório)
+```
+
+Dependências: `App → Infrastructure → Core`, `Mcp → Infrastructure → Core`. O Core não referencia ninguém.
+
+## Fluxo de uma reunião
+
+1. O usuário escolhe o cliente, digita o título e clica em **Gravar**.
+2. O `GravadorNAudio` captura:
+   - **Canal 1**: microfone (você)
+   - **Canal 2**: loopback do sistema (os outros participantes, em reunião online)
+   - Em reunião presencial, o canal 2 fica em silêncio e é ignorado.
+   - Captura em 48 kHz float (padrão WASAPI), convertida para **16 kHz / 16 bits** por canal antes de gravar.
+   - O loopback **não entrega dados quando o sistema está em silêncio**: o gravador preenche os buracos com silêncio, usando o relógio do microfone como referência, para manter os canais sincronizados (ver [Áudio](#áudio-cuidados)).
+   - Enquanto grava: impede a suspensão do Windows (`SetThreadExecutionState`), mostra um ícone na bandeja e o nível de áudio.
+3. Clica em **Parar**: fecha o `audio.wav` e só **depois** grava o `meta.json` com `Status = Gravado`, mais o tamanho e o hash do áudio (para detectar sync incompleto).
+4. A `FilaProcessamento` pega as reuniões em `Gravado` (de forma atômica, ver [MULTI-MAQUINA.md](MULTI-MAQUINA.md)), troca o status para `Processando` e:
+   0. **VAD/filtro de silêncio**: descarta trechos sem voz, para o Whisper não "alucinar" (ex.: "Legendas pela comunidade Amara.org").
+   1. **Transcreve** cada canal (Whisper, `language=pt`), gerando segmentos com tempo.
+   2. **Diariza** (fase 2), gerando trechos `[inicio, fim, falanteX]`.
+   3. **Alinha**: cada segmento recebe o falante com maior sobreposição de tempo.
+      - Canal 1 → `NomeUsuario` da config (ex.: "Ana"); "Você" se não configurado. Sem diarização.
+      - Fase 1 (sem diarização): canal 2 → "Outros".
+      - Eco: se o mesmo texto aparecer nos dois canais com tempos próximos (sem fone de ouvido), fica só o do canal 2.
+      - Canal 2 ou presencial → diarização → "Falante N".
+   4. **Exporta** `transcricao.json` + `transcricao.md`.
+   5. Marca `Status = Pronto` (ou `Erro`, com a mensagem no `meta.json`).
+   6. Falha: até **3 tentativas** (`tentativas` no meta); depois fica em `Erro` até reprocessar pela tela.
+
+### Recuperação ao abrir o app
+- Reunião em `Gravando` desta máquina (app fechou ou faltou energia): corrige o cabeçalho do `.wav` com o tamanho real e marca `Gravado`.
+- Reunião em `Processando` desta máquina: volta para `Gravado`.
+
+## Áudio: cuidados
+| Problema | Solução |
+|---|---|
+| Loopback mudo no silêncio | Preencher com silêncio pelo relógio do mic |
+| Drift entre mic e saída (relógios diferentes) | Ressincronizar pelo total de amostras esperado; validar em reunião de 1h+ |
+| Eco sem fone de ouvido | Recomendar fone; deduplicação no alinhador |
+| Alucinação do Whisper em silêncio | VAD antes da transcrição |
+| Espaço em disco | 16 kHz × 2 canais × 16 bits ≈ **230 MB/h** |
+
+## Nome da pasta da reunião
+- `AAAA-MM-DD_HHmm_<slug>`: título em minúsculas, sem acentos, com caracteres inválidos e espaços trocados por `-`, até 50 caracteres.
+- Se a pasta já existir (mesmo minuto), acrescenta `-2`, `-3`...
+- Data e hora no horário local da máquina; o `inicio` no meta guarda o offset real (`DateTimeOffset.Now`).
+
+## Estrutura de saída
+
+```
+<PastaRaiz>/Reunioes/
+└─ Construtora-Alfa/
+   └─ 2026-12-15_1400_alinhamento-rh/
+      ├─ audio.wav            (ou audio.opus, se a compressão estiver ativa)
+      ├─ meta.json
+      ├─ transcricao.json     (para código / MCP)
+      └─ transcricao.md       (para leitura e para o Claude)
+```
+
+### meta.json
+```json
+{
+  "versao": 1,
+  "id": "2026-12-15_1400_alinhamento-rh",
+  "cliente": "Construtora-Alfa",
+  "titulo": "Alinhamento RH",
+  "inicio": "2026-12-15T14:00:00-03:00",
+  "duracaoSegundos": 3120,
+  "tipo": "online",
+  "consentimento": true,
+  "status": "Pronto",
+  "maquina": "pc-escritorio",
+  "maquinaGravacao": "notebook-01",
+  "processandoDesde": null,
+  "tentativas": 0,
+  "audio": { "arquivo": "audio.wav", "bytes": 199680044, "sha256": "..." },
+  "modeloWhisper": "ggml-small",
+  "falantes": { "MIC": "Ana", "F1": "Bruno", "F2": null },
+  "erro": null
+}
+```
+
+### transcricao.md
+```markdown
+# Alinhamento RH
+**Cliente:** Construtora-Alfa · **Data:** 15/12/2026 14:00 · **Duração:** 52 min
+**Participantes:** Ana, Bruno
+
+---
+
+[00:01:12] **Ana:** Bom, a ideia hoje é fechar o módulo de RH...
+[00:01:30] **Bruno:** Antes disso, preciso que o ponto...
+```
+
+## Configuração (`appsettings.json`)
+
+```json
+{
+  "NexusMeet": {
+    "PastaRaiz": "D:\\NexusMeet",
+    "NomeUsuario": "Ana",
+    "PastaModelos": "models",
+    "Clientes": ["NSI", "Construtora-Alfa", "Cliente-Beta"],
+    "Audio": {
+      "DispositivoMicrofone": null,
+      "GravarSistema": true,
+      "TaxaAmostragem": 16000,
+      "ComprimirOpus": false
+    },
+    "Whisper": {
+      "Modelo": "models/ggml-small.bin",
+      "Idioma": "pt",
+      "UsarGpu": false
+    },
+    "Diarizacao": {
+      "Habilitada": false,
+      "ModeloSegmentacao": "models/sherpa/segmentation.onnx",
+      "ModeloEmbedding": "models/sherpa/embedding.onnx",
+      "NumeroFalantes": null
+    },
+    "Processamento": {
+      "AutoProcessar": true,
+      "MaxTentativas": 3,
+      "RetomarProcessandoAposHoras": 6
+    },
+    "Retencao": {
+      "ApagarAudioAposDias": 90
+    }
+  }
+}
+```
+
+Cada máquina tem o próprio `appsettings.json` (ver [MULTI-MAQUINA.md](MULTI-MAQUINA.md)).
+
+- Caminhos relativos (`PastaModelos`, `Whisper.Modelo`) são resolvidos a partir da **pasta do executável**.
+- Clientes: a lista inicial vem da config; a tela permite digitar um cliente novo, que passa a existir como pasta em `Reunioes/`. A lista exibida = config ∪ pastas existentes.
+- Log (Serilog): `logs/nexusmeet-AAAAMMDD.log` na pasta do executável, mantendo 30 dias.
+
+## Integração com o Claude
+
+- **Fase 1–2:** conectar a pasta `Reunioes` ao Claude desktop e pedir: "resume a reunião de hoje com o Construtora-Alfa", "quais tarefas ficaram comigo?".
+- **Fase 3:** servidor MCP próprio (`NexusMeet.Mcp`) com busca por cliente, data, falante e texto.
+- O resumo automático via API é opcional e fica atrás de uma interface `IResumidor`, se um dia fizer sentido.

@@ -1,0 +1,54 @@
+# Roadmap
+
+Regra: cada fase precisa ser **usável sozinha** antes de ir para a próxima.
+
+## Fase 0: Validação (1 noite)
+- [ ] Console app: transcrever um `.wav` de teste em PT-BR com Whisper.net
+- [ ] Medir no notebook e no PC: tempo para 10 min de áudio com `small` e `medium`
+- [ ] Decidir o modelo padrão de cada máquina
+- [ ] Testar alucinação em trechos de silêncio, com e sem VAD
+- [ ] Gravar 5 min com NAudio (mic + loopback) e verificar: buracos do loopback no silêncio, eco sem fone e sincronia entre os canais
+
+## Fase 1: MVP (gravar + transcrever)
+- [ ] Criar a solução e os projetos (Core, Infrastructure, App, Tests) + `Directory.Build.props` (nullable, warnings como erro)
+- [ ] Models e interfaces no Core
+- [ ] `GravadorNAudio`: mic + loopback em 2 canais, resample 48k→16 kHz, preencher silêncio do loopback
+- [ ] Impedir suspensão durante a gravação; ícone na bandeja + nível de áudio
+- [ ] `WhisperTranscritor`: transcrever por canal com timestamps, com VAD
+- [ ] `AlinhadorPorTempo` simples: canal 1 = `NomeUsuario`, canal 2 = "Outros", deduplicar eco
+- [ ] `MarkdownExportador` + `JsonExportador`
+- [ ] `RepositorioEmPastas` + `meta.json` (versão, status, consentimento, hash do áudio), escrita atômica, slug da pasta
+- [ ] Recuperação ao abrir (reuniões presas em `Gravando`/`Processando`)
+- [ ] `FilaProcessamento` (BackgroundService), com até 3 tentativas
+- [ ] Tela: Cliente (com cliente novo), Título, checkbox de consentimento, Gravar/Parar, lista com status, reprocessar
+- [ ] Log em arquivo (Serilog)
+- [ ] Áudio curto de teste em `tests/fixtures/`
+- [ ] Conectar a pasta `Reunioes` ao Claude e testar resumos
+- [ ] Usar em reuniões reais por 1–2 semanas
+
+## Fase 2: Quem está falando
+- [ ] `SherpaDiarizador`
+- [ ] Alinhamento por sobreposição de tempo (Falante 1, 2...)
+- [ ] Tela de renomear falantes (atualiza `meta.json` e regera o `.md`)
+- [ ] Fluxo notebook grava → PC processa, testado com pasta sincronizada (o flag `AutoProcessar` já existe desde a Fase 1)
+- [ ] Compressão opcional para `.opus`
+- [ ] Retenção: apagar áudios após `ApagarAudioAposDias`
+
+## Fase 3: Extras
+- [ ] `NexusMeet.Mcp`: listar_reunioes, buscar, obter_reuniao
+- [ ] Reconhecimento de voz cadastrada (embeddings dos participantes frequentes)
+- [ ] `IResumidor` opcional via API (ata automática ao terminar)
+- [ ] Avaliar como produto NSI ou módulo de outros sistemas (conferir licenças dos modelos, ver STACK.md)
+
+## Riscos conhecidos
+| Risco | Mitigação |
+|---|---|
+| Notebook lento para transcrever | Modelo `small`; processar no PC |
+| Áudio presencial ruim | Microfone USB de mesa |
+| Diarização erra com fala sobreposta | Aceitar e corrigir via renomear; o Claude deduz pelo contexto |
+| Loopback mudo / drift entre canais | Preencher silêncio; testar reunião de 1h+ |
+| Eco sem fone de ouvido | Usar fone; deduplicação no alinhador |
+| Whisper inventa texto no silêncio | VAD antes da transcrição |
+| Duas máquinas processam a mesma reunião | Auto-processar só no PC; reler o meta antes de começar |
+| App fecha no meio da gravação | Recuperação do `.wav` ao abrir |
+| Over-engineering | Não começar a fase seguinte antes de usar a anterior de verdade |
