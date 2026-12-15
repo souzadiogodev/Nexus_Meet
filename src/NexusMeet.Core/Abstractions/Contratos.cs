@@ -10,6 +10,12 @@ public interface IGravador : IAsyncDisposable
     /// <summary>Níveis de pico (0–1) de cada canal, emitidos durante a gravação.</summary>
     event EventHandler<NiveisAudio>? NiveisAlterados;
 
+    /// <summary>
+    /// A gravação parou sozinha (tempo máximo, disco quase cheio ou falha do dispositivo).
+    /// A tela deve chamar <see cref="PararAsync"/> para finalizar.
+    /// </summary>
+    event EventHandler<string>? ParadaAutomatica;
+
     Task IniciarAsync(string caminhoAudio, CancellationToken ct);
 
     Task<ResultadoGravacao> PararAsync(CancellationToken ct);
@@ -27,6 +33,9 @@ public interface ITranscritor
     string Modelo { get; }
 
     Task<IReadOnlyList<Segmento>> TranscreverAsync(string caminhoAudio, Canal canal, CancellationToken ct);
+
+    /// <summary>Libera memória (ex.: o modelo) quando não há trabalho. Recarrega sob demanda.</summary>
+    void LiberarRecursos();
 }
 
 /// <summary>Identifica quem falou quando (Fase 2).</summary>

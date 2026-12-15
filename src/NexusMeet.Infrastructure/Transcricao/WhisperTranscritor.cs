@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using NAudio.Wave;
 using NexusMeet.Core.Abstractions;
 using NexusMeet.Core.Models;
 using NexusMeet.Infrastructure.Audio;
@@ -12,19 +11,22 @@ namespace NexusMeet.Infrastructure.Transcricao;
 
 /// <summary>
 /// Transcrição local com Whisper.net (whisper.cpp). Nada sai da máquina.
-/// Defesas contra alucinação em silêncio (confirmada na Fase 0):
-/// canal sem som é ignorado; segmentos com alta probabilidade de "sem fala" são descartados.
+/// <para>Memória: o canal é processado em blocos (padrão 10 min) gravados em arquivos temporários,
+/// então o consumo não cresce com a duração da reunião (≈ 40 MB de áudio por vez + o modelo).</para>
+/// <para>Alucinações (confirmadas na Fase 0): blocos em silêncio não vão para o Whisper e
+/// segmentos com alta probabilidade de "sem fala" são descartados.</para>
 /// </summary>
 public sealed partial class WhisperTranscritor : ITranscritor, IDisposable
 {
-    /// <summary>RMS abaixo disso (≈ -45 dBFS) em todo o canal = canal em silêncio.</summary>
-    internal const float LimiarCanalComSom = 0.006f;
+    /// <summary>Pasta de temporários (dentro de %TEMP%, acessível só ao usuário). Apagada ao fim de cada canal.</summary>
+    public static readonly string PastaTemporariaRaiz = Path.Combine(Path.GetTempPath(), "NexusMeet");
 
     private readonly OpcoesWhisper opcoes;
     private readonly ILogger<WhisperTranscritor> log;
     private readonly string caminhoModelo;
     private readonly SemaphoreSlim carga = new(1, 1);
     private WhisperFactory? fabrica;
+    private bool descartado;
 
     public WhisperTranscritor(IOptions<OpcoesNexusMeet> opcoes, ILogger<WhisperTranscritor> log)
     {
@@ -36,122 +38,65 @@ public sealed partial class WhisperTranscritor : ITranscritor, IDisposable
 
     public string Modelo => Path.GetFileNameWithoutExtension(caminhoModelo);
 
+    /// <summary>Indica se o modelo está carregado na memória.</summary>
+    public bool ModeloCarregado => fabrica is not null;
+
     public async Task<IReadOnlyList<Segmento>> TranscreverAsync(string caminhoAudio, Canal canal, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(caminhoAudio);
-        var (wav, temSom) = ExtrairCanal(caminhoAudio, canal);
-        await using var _ = wav;
+        ObjectDisposedException.ThrowIf(descartado, this);
 
-        if (!temSom)
-        {
-            LogCanalSilencioso(log, canal);
-            return [];
-        }
-
-        var fabricaCarregada = await ObterFabricaAsync(ct);
-        await using var processador = fabricaCarregada.CreateBuilder()
-            .WithLanguage(opcoes.Idioma)
-            .WithThreads(opcoes.Threads > 0 ? opcoes.Threads : Environment.ProcessorCount)
-            .WithNoSpeechThreshold(opcoes.LimiteSemFala)
-            .Build();
-
+        var pasta = Directory.CreateDirectory(Path.Combine(PastaTemporariaRaiz, Guid.NewGuid().ToString("N"))).FullName;
         var segmentos = new List<Segmento>();
         var descartados = 0;
-        await foreach (var s in processador.ProcessAsync(wav, ct))
-        {
-            if (s.NoSpeechProbability > opcoes.LimiteSemFala || string.IsNullOrWhiteSpace(s.Text))
-            {
-                descartados++;
-                continue;
-            }
-
-            segmentos.Add(new Segmento(s.Start, s.End, canal, s.Text.Trim()));
-        }
-
-        LogTranscrito(log, canal, segmentos.Count, descartados);
-        return segmentos;
-    }
-
-    public void Dispose()
-    {
-        fabrica?.Dispose();
-        carga.Dispose();
-    }
-
-    /// <summary>Extrai um canal como WAV mono 16 kHz e informa se há som nele.</summary>
-    internal static (MemoryStream Wav, bool TemSom) ExtrairCanal(string caminhoAudio, Canal canal)
-    {
-        int canais;
-        using (var leitor = new WaveFileReader(caminhoAudio))
-        {
-            canais = leitor.WaveFormat.Channels;
-        }
-
-        // Áudio mono (importado) tem só um canal: serve para os dois casos.
-        int? indice = canais == 1 ? null : (int)canal;
-        var (wav, _, _) = ConversorAudio.Converter(new FileInfo(caminhoAudio), indice);
-        return (wav, TemSom(wav));
-    }
-
-    /// <summary>Procura alguma janela de 100 ms com RMS acima do limiar.</summary>
-    internal static bool TemSom(MemoryStream wav)
-    {
-        var posicao = wav.Position;
+        var blocosSilenciosos = 0;
         try
         {
-            using var leitor = new WaveFileReader(new NaoFechar(wav));
-            var amostras = leitor.ToSampleProvider();
-            var janela = new float[leitor.WaveFormat.SampleRate / 10];
-            int lidas;
-            while ((lidas = amostras.Read(janela.AsSpan())) > 0)
+            var tamanhoBloco = TimeSpan.FromMinutes(Math.Clamp(opcoes.MinutosPorBloco, 1, 30));
+            foreach (var bloco in ConversorAudio.DividirEmBlocos(caminhoAudio, (int)canal, pasta, tamanhoBloco))
             {
-                double soma = 0;
-                for (var i = 0; i < lidas; i++)
+                try
                 {
-                    soma += janela[i] * janela[i];
-                }
+                    ct.ThrowIfCancellationRequested();
+                    if (!bloco.TemSom)
+                    {
+                        blocosSilenciosos++;
+                        continue;
+                    }
 
-                if (Math.Sqrt(soma / lidas) > LimiarCanalComSom)
+                    descartados += await TranscreverBlocoAsync(bloco, canal, segmentos, ct);
+                }
+                finally
                 {
-                    return true;
+                    File.Delete(bloco.Arquivo); // o bloco é áudio do cliente: não fica no disco
                 }
             }
-
-            return false;
         }
         finally
         {
-            wav.Position = posicao;
+            ApagarPasta(pasta);
         }
+
+        LogTranscrito(log, canal, segmentos.Count, descartados, blocosSilenciosos);
+        return segmentos;
     }
 
-    private async Task<WhisperFactory> ObterFabricaAsync(CancellationToken ct)
+    /// <summary>Libera a memória do modelo (centenas de MB) quando a fila fica ociosa. Recarrega sob demanda.</summary>
+    public void LiberarRecursos()
     {
-        if (fabrica is not null)
+        if (!carga.Wait(0))
         {
-            return fabrica;
+            return; // em uso
         }
 
-        await carga.WaitAsync(ct);
         try
         {
-            if (fabrica is null)
+            if (fabrica is not null)
             {
-                if (!File.Exists(caminhoModelo))
-                {
-                    throw new FileNotFoundException($"Modelo Whisper não encontrado: {Path.GetFileName(caminhoModelo)}. Baixe-o para a pasta de modelos (ver docs/STACK.md).");
-                }
-
-                if (!string.IsNullOrWhiteSpace(opcoes.Sha256))
-                {
-                    await ConferirSha256Async(ct);
-                }
-
-                fabrica = WhisperFactory.FromPath(caminhoModelo);
-                LogModeloCarregado(log, Modelo);
+                fabrica.Dispose();
+                fabrica = null;
+                LogModeloLiberado(log, Modelo);
             }
-
-            return fabrica;
         }
         finally
         {
@@ -159,13 +104,100 @@ public sealed partial class WhisperTranscritor : ITranscritor, IDisposable
         }
     }
 
-    private async Task ConferirSha256Async(CancellationToken ct)
+    /// <summary>Apaga temporários deixados por uma execução interrompida (queda de energia, app encerrado).</summary>
+    public static void LimparTemporarios()
     {
-        await using var fluxo = File.OpenRead(caminhoModelo);
-        var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(fluxo, ct));
-        if (!string.Equals(hash, opcoes.Sha256!.Trim(), StringComparison.OrdinalIgnoreCase))
+        if (Directory.Exists(PastaTemporariaRaiz))
         {
-            throw new InvalidDataException("O SHA-256 do modelo Whisper não confere. O arquivo pode estar corrompido ou adulterado.");
+            ApagarPasta(PastaTemporariaRaiz);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (descartado)
+        {
+            return;
+        }
+
+        descartado = true;
+        fabrica?.Dispose();
+        fabrica = null;
+        carga.Dispose();
+    }
+
+    private async Task<int> TranscreverBlocoAsync(BlocoAudio bloco, Canal canal, List<Segmento> segmentos, CancellationToken ct)
+    {
+        await carga.WaitAsync(ct);
+        try
+        {
+            var fabricaCarregada = await CarregarSeNecessarioAsync(ct);
+            await using var processador = fabricaCarregada.CreateBuilder()
+                .WithLanguage(opcoes.Idioma)
+                .WithThreads(opcoes.Threads > 0 ? opcoes.Threads : Environment.ProcessorCount)
+                .WithNoSpeechThreshold(opcoes.LimiteSemFala)
+                .Build();
+
+            await using var fluxo = new FileStream(bloco.Arquivo, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.SequentialScan);
+            var descartados = 0;
+            await foreach (var s in processador.ProcessAsync(fluxo, ct))
+            {
+                if (s.NoSpeechProbability > opcoes.LimiteSemFala || string.IsNullOrWhiteSpace(s.Text))
+                {
+                    descartados++;
+                    continue;
+                }
+
+                // Tempos do Whisper são relativos ao bloco; limita ao fim do bloco
+                var fim = s.End > bloco.Duracao ? bloco.Duracao : s.End;
+                segmentos.Add(new Segmento(bloco.Inicio + s.Start, bloco.Inicio + fim, canal, s.Text.Trim()));
+            }
+
+            return descartados;
+        }
+        finally
+        {
+            carga.Release();
+        }
+    }
+
+    /// <summary>Deve ser chamado com <see cref="carga"/> adquirido.</summary>
+    private async Task<WhisperFactory> CarregarSeNecessarioAsync(CancellationToken ct)
+    {
+        if (fabrica is not null)
+        {
+            return fabrica;
+        }
+
+        if (!File.Exists(caminhoModelo))
+        {
+            throw new FileNotFoundException($"Modelo Whisper não encontrado: {Path.GetFileName(caminhoModelo)}. Baixe-o para a pasta de modelos (ver docs/STACK.md).");
+        }
+
+        if (!string.IsNullOrWhiteSpace(opcoes.Sha256))
+        {
+            await using var fluxo = new FileStream(caminhoModelo, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(fluxo, ct));
+            if (!string.Equals(hash, opcoes.Sha256.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException("O SHA-256 do modelo Whisper não confere. O arquivo pode estar corrompido ou adulterado.");
+            }
+        }
+
+        fabrica = WhisperFactory.FromPath(caminhoModelo);
+        LogModeloCarregado(log, Modelo);
+        return fabrica;
+    }
+
+    private static void ApagarPasta(string pasta)
+    {
+        try
+        {
+            Directory.Delete(pasta, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Arquivo preso (antivírus, indexador): sobra é apagada por LimparTemporarios na próxima inicialização
         }
     }
 
@@ -176,36 +208,9 @@ public sealed partial class WhisperTranscritor : ITranscritor, IDisposable
     [LoggerMessage(Level = LogLevel.Information, Message = "Modelo carregado: {Modelo}")]
     private static partial void LogModeloCarregado(ILogger logger, string modelo);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Canal {Canal} em silêncio: não transcrito")]
-    private static partial void LogCanalSilencioso(ILogger logger, Canal canal);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Modelo liberado da memória: {Modelo}")]
+    private static partial void LogModeloLiberado(ILogger logger, string modelo);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Canal {Canal}: {Segmentos} segmentos ({Descartados} descartados como sem fala)")]
-    private static partial void LogTranscrito(ILogger logger, Canal canal, int segmentos, int descartados);
-
-    /// <summary>Evita que o leitor feche o MemoryStream compartilhado.</summary>
-    private sealed class NaoFechar(Stream interno) : Stream
-    {
-        public override bool CanRead => interno.CanRead;
-        public override bool CanSeek => interno.CanSeek;
-        public override bool CanWrite => false;
-        public override long Length => interno.Length;
-
-        public override long Position
-        {
-            get => interno.Position;
-            set => interno.Position = value;
-        }
-
-        public override void Flush()
-        {
-        }
-
-        public override int Read(byte[] buffer, int offset, int count) => interno.Read(buffer, offset, count);
-
-        public override long Seek(long offset, SeekOrigin origin) => interno.Seek(offset, origin);
-
-        public override void SetLength(long value) => throw new NotSupportedException();
-
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-    }
+    [LoggerMessage(Level = LogLevel.Information, Message = "Canal {Canal}: {Segmentos} segmentos ({Descartados} sem fala descartados, {Silenciosos} blocos em silêncio)")]
+    private static partial void LogTranscrito(ILogger logger, Canal canal, int segmentos, int descartados, int silenciosos);
 }
