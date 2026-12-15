@@ -9,6 +9,28 @@ obj/
 *.opus
 logs/
 appsettings.Local.json
+appsettings.*.local.json
+
+# Segredos e credenciais (nunca versionar)
+.env
+.env.*
+*.pfx
+*.p12
+*.pem
+*.key
+*.snk
+secrets.json
+credentials.json
+*.publishsettings
+
+# Dados de reuniões fora de Reunioes/
+meta.json
+transcricao.json
+transcricao.md
+*.mp3
+*.m4a
+*.flac
+*.ogg
 # Regras locais do assistente de código (não versionar)
 regras.md
 CLAUDE.md
