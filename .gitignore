@@ -37,3 +37,4 @@ CLAUDE.md
 .claude/
 node_modules/
 tools/docs-pdf/.build/
+/validacao/
