@@ -44,3 +44,5 @@ Regras que o sistema deve respeitar independentemente da tecnologia usada. Cada 
 | **RN21** | Nenhum áudio sai da máquina por ação do app. Apenas o texto pode ser lido por ferramentas externas (Claude/MCP), por decisão do usuário. |
 | **RN22** | Um pedido de exclusão de participante é atendido apagando a pasta inteira da reunião. |
 | **RN23** | A compressão para `.opus` (opcional) só ocorre com a reunião `Pronto`. O WAV só é apagado depois que o `.opus` está gravado e registrado no `meta.json` com tamanho e hash; os dois canais são mantidos separados. |
+| **RN24** | A impressão de voz de uma pessoa só é guardada com o consentimento dela, confirmado na tela. Fica só na máquina local, criptografada, e pode ser apagada a qualquer momento. Um nome reconhecido pela voz nunca substitui um nome definido pelo usuário. |
+| **RN25** | A ata automática via API é desligada por padrão. Só com ela ligada o texto da reunião (nunca o áudio) sai da máquina. Reuniões maiores que o limite configurado não são cortadas: a ata não é gerada. |

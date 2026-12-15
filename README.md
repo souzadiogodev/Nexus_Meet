@@ -76,7 +76,10 @@ dotnet test               # roda os testes
 
 🚧 **Fase 2** (quem está falando): diarização, nomear falantes, retenção e compressão Opus prontos e testados; falta testar o fluxo notebook → PC com a pasta sincronizada. Ver [docs/ROADMAP.md](docs/ROADMAP.md).
 
+🚧 **Fase 3** (extras): servidor MCP, vozes cadastradas e ata automática prontos e testados; a ata ainda não foi testada contra a API real.
+
 ### Últimas atualizações
+- Fase 3: servidor MCP somente leitura para o Claude consultar as reuniões, reconhecimento de vozes cadastradas (com consentimento, local e criptografado) e ata automática opcional via API do Claude.
 - Fase 2: diarização local (quem está falando) com sherpa-onnx, tela para nomear falantes, retenção de áudios antigos e compressão opcional para Opus.
 - Fase 1: tela WinForms (nova reunião com consentimento, Gravar/Parar com níveis, lista com status, reprocessar, excluir, bandeja), configuração em `appsettings.json` e log em arquivo.
 - Fase 1: fila de processamento em segundo plano com recuperação após falha; revisão de memória (transcrição em blocos, limites de gravação, liberação do modelo).

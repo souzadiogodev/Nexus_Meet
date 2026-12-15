@@ -37,9 +37,9 @@ Regra: cada fase precisa ser **usável sozinha** antes de ir para a próxima.
 - [x] Retenção: apagar áudios após `ApagarAudioAposDias` (só de reuniões prontas)
 
 ## Fase 3: Extras
-- [ ] `NexusMeet.Mcp`: listar_reunioes, buscar, obter_reuniao
-- [ ] Reconhecimento de voz cadastrada (embeddings dos participantes frequentes)
-- [ ] `IResumidor` opcional via API (ata automática ao terminar)
+- [x] `NexusMeet.Mcp`: listar_clientes, listar_reunioes, buscar, obter_reuniao (só leitura, só texto)
+- [x] Reconhecimento de voz cadastrada (com consentimento, local e criptografado)
+- [x] `IResumidor` opcional via API do Claude (ata automática ao terminar; desligado por padrão)
 - [ ] Avaliar como produto NSI ou módulo de outros sistemas (conferir licenças dos modelos, ver STACK.md)
 
 ## Riscos conhecidos

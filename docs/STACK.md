@@ -19,7 +19,9 @@
 | `Serilog.Extensions.Hosting` + `Serilog.Sinks.File` | Log em arquivo | 1 |
 | `org.k2fsa.sherpa.onnx` (2.0.x) | Diarização (quem está falando) | 2 |
 | `Concentus` + `Concentus.OggFile` | Compressão Opus em C# puro (sem FFmpeg) | 2 |
-| `ModelContextProtocol` | Servidor MCP próprio | 3 |
+| `ModelContextProtocol` (2.4) | Servidor MCP próprio (`NexusMeet.Mcp`) | 3 |
+| `Anthropic` (SDK oficial C#) | Ata automática via API do Claude (opcional) | 3 |
+| `System.Security.Cryptography.ProtectedData` | Criptografia DPAPI das vozes cadastradas | 3 |
 | `xunit.v3` (com `Assert`) | Testes, no Microsoft.Testing.Platform (`global.json`) | 1 |
 
 > **FluentAssertions não é usado:** a versão 8 passou a ter licença comercial (Xceed), um risco se o Nexus Meet virar produto.
