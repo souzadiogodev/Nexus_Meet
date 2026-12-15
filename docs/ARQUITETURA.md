@@ -29,6 +29,8 @@ NexusMeet.sln
 │  │
 │  ├─ NexusMeet.Infrastructure
 │  │  ├─ Audio/GravadorNAudio.cs             (WASAPI mic + loopback, 2 canais)
+│  │  ├─ Audio/EscritorSincronizado.cs       (intercala os canais pelo relógio do PC)
+│  │  ├─ Audio/ArquivoWav.cs                 (hash e reparo do cabeçalho)
 │  │  ├─ Transcricao/WhisperTranscritor.cs   (Whisper.net)
 │  │  ├─ Diarizacao/SherpaDiarizador.cs      (sherpa-onnx)
 │  │  ├─ Alinhamento/AlinhadorPorTempo.cs

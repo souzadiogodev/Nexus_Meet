@@ -12,13 +12,14 @@ Regra: cada fase precisa ser **usável sozinha** antes de ir para a próxima.
 ## Fase 1: MVP (gravar + transcrever)
 - [ ] Criar a solução e os projetos (Core, Infrastructure, App, Tests) + `Directory.Build.props` (nullable, warnings como erro)
 - [x] Models e interfaces no Core (regras de negócio na entidade `Reuniao`)
-- [ ] `GravadorNAudio`: mic + loopback em 2 canais, resample 48k→16 kHz, preencher silêncio do loopback
-- [ ] Impedir suspensão durante a gravação; ícone na bandeja + nível de áudio
-- [ ] `WhisperTranscritor`: transcrever por canal com timestamps, com VAD
+- [x] `GravadorNAudio`: mic + loopback em 2 canais, resample 48k→16 kHz, preencher silêncio do loopback
+- [x] Impedir suspensão durante a gravação e emitir níveis de áudio (ícone na bandeja fica com a tela)
+- [x] `WhisperTranscritor`: transcrever por canal com timestamps; ignora canal em silêncio e segmentos "sem fala"
+- [ ] VAD Silero (Whisper.net já suporta; exige baixar o modelo de VAD) — decidir após o teste de alucinação da Fase 0
 - [x] `AlinhadorPorTempo` simples: canal 1 = `NomeUsuario`, canal 2 = "Outros", deduplicar eco, filtrar `[MÚSICA]`
 - [x] `MarkdownExportador` + `JsonExportador`
 - [x] `RepositorioEmPastas` + `meta.json` (versão, status, consentimento, hash do áudio), escrita atômica, slug da pasta, proteção contra path traversal
-- [ ] Recuperação ao abrir (reuniões presas em `Gravando`/`Processando`)
+- [ ] Recuperação ao abrir (reuniões presas em `Gravando`/`Processando`) — reparo do WAV pronto (`ArquivoWav`)
 - [ ] `FilaProcessamento` (BackgroundService), com até 3 tentativas
 - [ ] Tela: Cliente (com cliente novo), Título, checkbox de consentimento, Gravar/Parar, lista com status, reprocessar
 - [ ] Log em arquivo (Serilog)
