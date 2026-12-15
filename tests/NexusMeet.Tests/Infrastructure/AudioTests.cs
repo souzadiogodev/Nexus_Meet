@@ -1,0 +1,166 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using NAudio.Wave;
+using NexusMeet.Core.Models;
+using NexusMeet.Infrastructure.Audio;
+using NexusMeet.Infrastructure.Configuracao;
+using NexusMeet.Infrastructure.Transcricao;
+
+namespace NexusMeet.Tests.Infrastructure;
+
+public sealed class AudioTests : IDisposable
+{
+    private readonly string pasta = Directory.CreateTempSubdirectory("nexusmeet-audio-").FullName;
+    private readonly CancellationToken ct = TestContext.Current.CancellationToken;
+
+    public void Dispose() => Directory.Delete(pasta, recursive: true);
+
+    /// <summary>Fonte falsa: entrega um valor fixo até um limite, depois "some" (como o loopback no silêncio).</summary>
+    private sealed class FonteFalsa(float valor, long limite) : IFonteAmostras
+    {
+        private long entregues;
+
+        public int Ler(Span<float> destino)
+        {
+            var n = (int)Math.Min(destino.Length, limite - entregues);
+            destino[..n].Fill(valor);
+            entregues += n;
+            return n;
+        }
+    }
+
+    [Fact]
+    public void Escritor_preenche_com_silencio_o_que_a_fonte_nao_entregou()
+    {
+        using var destino = new MemoryStream();
+        var escritor = new EscritorSincronizado(new FonteFalsa(0.5f, long.MaxValue), new FonteFalsa(0.5f, 8_000), destino);
+
+        escritor.AvancarAte(32_000); // 2 s
+
+        Assert.Equal(32_000, escritor.AmostrasEscritas);
+        Assert.Equal(32_000 * 4, destino.Length);       // estéreo 16 bits: canais alinhados
+        Assert.Equal(0, escritor.PreenchidoMicrofone);
+        Assert.Equal(24_000, escritor.PreenchidoSistema); // 1,5 s sem dados do loopback
+        Assert.Equal(5, escritor.JanelasSistemaComSom);   // 0,5 s com som = 5 janelas de 100 ms
+    }
+
+    [Fact]
+    public void Escritor_sem_canal_do_sistema_grava_silencio_no_canal_2()
+    {
+        using var destino = new MemoryStream();
+        var escritor = new EscritorSincronizado(new FonteFalsa(0.25f, long.MaxValue), null, destino);
+
+        escritor.AvancarAte(1_600);
+
+        var bytes = destino.ToArray();
+        Assert.NotEqual(0, BitConverter.ToInt16(bytes, 0)); // canal 1
+        Assert.Equal(0, BitConverter.ToInt16(bytes, 2));    // canal 2
+        Assert.Equal(0, escritor.JanelasSistemaComSom);
+    }
+
+    [Fact]
+    public async Task Repara_wav_interrompido_RN17()
+    {
+        var caminho = Path.Combine(pasta, "audio.wav");
+        CriarWav(caminho, segundos: 3, tomCanal1: true, tomCanal2: false);
+
+        // Simula queda de energia: o cabeçalho ficou com os tamanhos zerados
+        await using (var f = new FileStream(caminho, FileMode.Open, FileAccess.Write))
+        {
+            f.Position = 4;
+            f.Write(new byte[4]);
+            f.Position = 40;
+            f.Write(new byte[4]);
+        }
+
+        var duracao = ArquivoWav.RepararCabecalho(caminho);
+
+        Assert.Equal(3, duracao.TotalSeconds, precision: 2);
+        using var leitor = new WaveFileReader(caminho);
+        Assert.Equal(3, leitor.TotalTime.TotalSeconds, precision: 2);
+    }
+
+    [Fact]
+    public async Task Reparo_recusa_arquivo_que_nao_e_wav()
+    {
+        var caminho = Path.Combine(pasta, "falso.wav");
+        await File.WriteAllBytesAsync(caminho, new byte[100], ct);
+        Assert.Throws<InvalidDataException>(() => ArquivoWav.RepararCabecalho(caminho));
+    }
+
+    [Fact]
+    public async Task InfoAudio_tem_tamanho_e_sha256()
+    {
+        var caminho = Path.Combine(pasta, "audio.wav");
+        CriarWav(caminho, 1, true, false);
+
+        var info = await ArquivoWav.CalcularInfoAsync(caminho, ct);
+
+        Assert.Equal("audio.wav", info.Arquivo);
+        Assert.Equal(new FileInfo(caminho).Length, info.Bytes);
+        Assert.Equal(64, info.Sha256.Length);
+    }
+
+    [Fact]
+    public void Transcritor_detecta_canal_em_silencio()
+    {
+        var caminho = Path.Combine(pasta, "audio.wav");
+        CriarWav(caminho, 2, tomCanal1: true, tomCanal2: false);
+
+        var (wav1, som1) = WhisperTranscritor.ExtrairCanal(caminho, Canal.Microfone);
+        var (wav2, som2) = WhisperTranscritor.ExtrairCanal(caminho, Canal.Sistema);
+        using (wav1)
+        using (wav2)
+        {
+            Assert.True(som1);
+            Assert.False(som2);
+            Assert.Equal(0, wav1.Position);
+        }
+    }
+
+    [Fact]
+    public async Task Transcritor_sem_modelo_da_mensagem_clara()
+    {
+        var caminho = Path.Combine(pasta, "audio.wav");
+        CriarWav(caminho, 1, true, false);
+        using var transcritor = new WhisperTranscritor(
+            Options.Create(new OpcoesNexusMeet { Whisper = { Modelo = Path.Combine(pasta, "nao-existe.bin") } }),
+            NullLogger<WhisperTranscritor>.Instance);
+
+        var ex = await Assert.ThrowsAsync<FileNotFoundException>(() => transcritor.TranscreverAsync(caminho, Canal.Microfone, ct));
+        Assert.DoesNotContain(pasta, ex.Message, StringComparison.OrdinalIgnoreCase); // não expõe caminho
+    }
+
+    /// <summary>
+    /// Integração com o modelo real. Roda só se existirem models/ggml-tiny.bin e a variável
+    /// NEXUSMEET_AUDIO_TESTE apontando para um WAV com fala em português.
+    /// </summary>
+    [Fact]
+    public async Task Integracao_transcreve_audio_real()
+    {
+        var modelo = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "models", "ggml-tiny.bin"));
+        var audio = Environment.GetEnvironmentVariable("NEXUSMEET_AUDIO_TESTE");
+        Assert.SkipUnless(File.Exists(modelo) && File.Exists(audio), "Modelo tiny ou NEXUSMEET_AUDIO_TESTE ausente.");
+
+        using var transcritor = new WhisperTranscritor(
+            Options.Create(new OpcoesNexusMeet { Whisper = { Modelo = modelo, Sha256 = "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21" } }),
+            NullLogger<WhisperTranscritor>.Instance);
+
+        var segmentos = await transcritor.TranscreverAsync(audio!, Canal.Microfone, ct);
+
+        Assert.NotEmpty(segmentos);
+        Assert.All(segmentos, s => Assert.Equal(Canal.Microfone, s.Canal));
+        Assert.Contains(segmentos, s => s.Texto.Contains("reunião", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static void CriarWav(string caminho, int segundos, bool tomCanal1, bool tomCanal2)
+    {
+        using var escritor = new WaveFileWriter(caminho, new WaveFormat(16_000, 16, 2));
+        for (var i = 0; i < 16_000 * segundos; i++)
+        {
+            var tom = (short)(Math.Sin(2 * Math.PI * 440 * i / 16_000) * 8000);
+            escritor.WriteSample(tomCanal1 ? tom / 32768f : 0);
+            escritor.WriteSample(tomCanal2 ? tom / 32768f : 0);
+        }
+    }
+}
