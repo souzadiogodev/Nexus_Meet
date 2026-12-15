@@ -424,6 +424,8 @@ public sealed class ProcessamentoTests : IDisposable
 
         public bool Gravando => false;
 
+        public string? Microfone { get; set; }
+
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 

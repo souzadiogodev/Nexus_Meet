@@ -107,6 +107,7 @@ internal static class Program
         s.AddSingleton<IExportador, JsonExportador>();
         s.AddSingleton<IExportador, MarkdownExportador>();
         s.AddSingleton(_ => new RepositorioVozes());
+        s.AddSingleton(_ => new PreferenciasLocais());
         s.AddSingleton<ILeitorTranscricao, LeitorTranscricaoJson>();
         s.AddSingleton<ICompressorAudio>(sp => new CompressorOpus(sp.GetRequiredService<IOptions<OpcoesNexusMeet>>().Value.Audio.KbpsOpus));
         s.AddSingleton<SherpaDiarizador>();

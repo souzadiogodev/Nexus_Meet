@@ -33,7 +33,11 @@ public sealed partial class GravadorNAudio : IGravador
         ArgumentNullException.ThrowIfNull(opcoes);
         this.opcoes = opcoes.Value.Audio;
         this.log = log;
+        Microfone = string.IsNullOrWhiteSpace(this.opcoes.DispositivoMicrofone) ? null : this.opcoes.DispositivoMicrofone;
     }
+
+    /// <summary>Começa com Audio:DispositivoMicrofone do appsettings.json; a tela troca pela escolha do usuário.</summary>
+    public string? Microfone { get; set; }
 
     public event EventHandler<NiveisAudio>? NiveisAlterados;
 
@@ -60,7 +64,7 @@ public sealed partial class GravadorNAudio : IGravador
                 throw new RegraNegocioException("RN04", "Já existe uma gravação ativa nesta máquina.");
             }
 
-            sessao = Sessao.Abrir(caminhoAudio, opcoes, this);
+            sessao = Sessao.Abrir(caminhoAudio, opcoes, Microfone, this);
         }
 
         LogIniciada(log, sessao.TemSistema);
@@ -166,14 +170,21 @@ public sealed partial class GravadorNAudio : IGravador
 
         public bool TemSistema => sistema is not null;
 
-        public static Sessao Abrir(string caminho, OpcoesAudio opcoes, GravadorNAudio dono)
+        public static Sessao Abrir(string caminho, OpcoesAudio opcoes, string? filtroMicrofone, GravadorNAudio dono)
         {
             using var enumerador = new MMDeviceEnumerator();
-            var dispMic = string.IsNullOrWhiteSpace(opcoes.DispositivoMicrofone)
-                ? enumerador.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications)
-                : enumerador.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active)
-                    .FirstOrDefault(d => d.FriendlyName.Contains(opcoes.DispositivoMicrofone, StringComparison.OrdinalIgnoreCase))
-                  ?? throw new InvalidOperationException("O microfone configurado não foi encontrado.");
+            MMDevice dispMic;
+            if (string.IsNullOrWhiteSpace(filtroMicrofone))
+            {
+                dispMic = enumerador.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications);
+            }
+            else
+            {
+                var ativos = enumerador.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active).ToList();
+                var nome = DispositivosAudio.Escolher(ativos.Select(d => d.FriendlyName), filtroMicrofone)
+                    ?? throw new MicrofoneNaoEncontradoException(filtroMicrofone);
+                dispMic = ativos.First(d => d.FriendlyName == nome);
+            }
 
             var microfone = FonteCaptura.Microfone(dispMic, EscritorSincronizado.Taxa);
             FonteCaptura? sistema = null;
