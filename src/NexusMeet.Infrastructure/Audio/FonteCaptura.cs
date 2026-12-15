@@ -18,6 +18,7 @@ public sealed class FonteCaptura : IFonteAmostras, IDisposable
     private readonly Lock trava = new();
     private readonly int taxaSaida;
     private float[] saidaTemp = [];
+    private float[] monoTemp = [];
 
     private FonteCaptura(string nome, WasapiRecorder captura, int taxaSaida)
     {
@@ -101,15 +102,27 @@ public sealed class FonteCaptura : IFonteAmostras, IDisposable
             return;
         }
 
-        var mono = DecodificarMono(dados, Formato);
+        // Reaproveita buffers: este método roda a cada ~10 ms e não deve gerar lixo para o GC
+        var frames = dados.Length / Formato.BlockAlign;
+        if (monoTemp.Length < frames)
+        {
+            monoTemp = new float[frames];
+        }
+
+        var mono = monoTemp.AsSpan(0, frames);
         if (flags.HasFlag(AudioClientBufferFlags.Silent))
         {
-            Array.Clear(mono);
+            mono.Clear();
         }
+        else
+        {
+            DecodificarMono(dados, Formato, mono);
+        }
+
         FramesRecebidos += mono.Length;
 
         var entradaNecessaria = reamostrador.ResamplePrepare(mono.Length, 1, out var entrada);
-        mono.AsSpan(0, Math.Min(mono.Length, entradaNecessaria)).CopyTo(entrada);
+        mono[..Math.Min(mono.Length, entradaNecessaria)].CopyTo(entrada);
 
         var maxSaida = (int)((long)mono.Length * taxaSaida / Formato.SampleRate) + 16;
         if (saidaTemp.Length < maxSaida)
@@ -135,13 +148,13 @@ public sealed class FonteCaptura : IFonteAmostras, IDisposable
         }
     }
 
-    /// <summary>Converte o buffer do dispositivo (float 32 ou PCM 16/24/32, N canais) em mono float.</summary>
-    public static float[] DecodificarMono(ReadOnlySpan<byte> dados, WaveFormat formato)
+    /// <summary>Converte o buffer do dispositivo (float 32 ou PCM 16/24/32, N canais) em mono float, sem alocar.</summary>
+    public static void DecodificarMono(ReadOnlySpan<byte> dados, WaveFormat formato, Span<float> saida)
     {
+        ArgumentNullException.ThrowIfNull(formato);
         var canais = formato.Channels;
         var bytesPorAmostra = formato.BitsPerSample / 8;
-        var frames = dados.Length / (bytesPorAmostra * canais);
-        var saida = new float[frames];
+        var frames = Math.Min(dados.Length / (bytesPorAmostra * canais), saida.Length);
         var ehFloat = formato.Encoding == WaveFormatEncoding.IeeeFloat
             || (formato is WaveFormatExtensible ext && ext.SubFormat == AudioMediaSubtypes.MEDIASUBTYPE_IEEE_FLOAT);
 
@@ -164,7 +177,5 @@ public sealed class FonteCaptura : IFonteAmostras, IDisposable
 
             saida[f] = soma / canais;
         }
-
-        return saida;
     }
 }

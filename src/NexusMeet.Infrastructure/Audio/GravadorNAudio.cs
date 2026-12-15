@@ -20,6 +20,7 @@ public sealed partial class GravadorNAudio : IGravador
     private static readonly TimeSpan IntervaloFlush = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan IntervaloNiveis = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan MinimoSistemaComSom = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan IntervaloVerificacaoDisco = TimeSpan.FromSeconds(10);
 
     private readonly OpcoesAudio opcoes;
     private readonly ILogger<GravadorNAudio> log;
@@ -35,6 +36,8 @@ public sealed partial class GravadorNAudio : IGravador
     }
 
     public event EventHandler<NiveisAudio>? NiveisAlterados;
+
+    public event EventHandler<string>? ParadaAutomatica;
 
     public bool Gravando
     {
@@ -100,7 +103,37 @@ public sealed partial class GravadorNAudio : IGravador
         }
     }
 
-    private void EmitirNiveis(float mic, float sis) => NiveisAlterados?.Invoke(this, new NiveisAudio(mic, sis));
+    private void EmitirNiveis(float mic, float sis) => Emitir(NiveisAlterados, new NiveisAudio(mic, sis));
+
+    private void EmitirParadaAutomatica(string motivo)
+    {
+        LogParadaAutomatica(log, motivo);
+        Emitir(ParadaAutomatica, motivo);
+    }
+
+    /// <summary>
+    /// Eventos disparam na thread de gravação: uma exceção num assinante (ex.: a tela)
+    /// derrubaria o processo no meio da reunião. Cada assinante é chamado isoladamente.
+    /// </summary>
+    private void Emitir<T>(EventHandler<T>? evento, T dados)
+    {
+        if (evento is null)
+        {
+            return;
+        }
+
+        foreach (var assinante in evento.GetInvocationList().Cast<EventHandler<T>>())
+        {
+            try
+            {
+                assinante(this, dados);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogFalhaAssinante(log, ex.GetType().Name);
+            }
+        }
+    }
 
     /// <summary>Uma gravação em andamento: dispositivos, arquivo e a thread que escreve.</summary>
     private sealed class Sessao : IDisposable
@@ -113,11 +146,13 @@ public sealed partial class GravadorNAudio : IGravador
         private readonly Thread thread;
         private readonly ManualResetEventSlim parar = new();
         private readonly Stopwatch relogio = new();
+        private readonly OpcoesAudio opcoes;
         private Exception? falha;
         private bool descartada;
 
-        private Sessao(string caminho, FonteCaptura microfone, FonteCaptura? sistema, GravadorNAudio dono)
+        private Sessao(string caminho, FonteCaptura microfone, FonteCaptura? sistema, GravadorNAudio dono, OpcoesAudio opcoes)
         {
+            this.opcoes = opcoes;
             Caminho = caminho;
             this.microfone = microfone;
             this.sistema = sistema;
@@ -149,7 +184,7 @@ public sealed partial class GravadorNAudio : IGravador
                     sistema = FonteCaptura.Sistema(enumerador.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia), EscritorSincronizado.Taxa);
                 }
 
-                var sessao = new Sessao(caminho, microfone, sistema, dono);
+                var sessao = new Sessao(caminho, microfone, sistema, dono, opcoes);
                 try
                 {
                     sessao.Iniciar();
@@ -220,12 +255,25 @@ public sealed partial class GravadorNAudio : IGravador
             {
                 var ultimoFlush = TimeSpan.Zero;
                 var ultimosNiveis = TimeSpan.Zero;
+                var ultimaVerificacao = TimeSpan.Zero;
+                var maximo = TimeSpan.FromHours(Math.Clamp(opcoes.MaxHorasGravacao, 1, 16));
                 while (!parar.Wait(100))
                 {
                     if ((microfone.ErroCaptura ?? sistema?.ErroCaptura) is { } erro)
                     {
                         falha = erro;
+                        dono.EmitirParadaAutomatica("Falha no dispositivo de áudio.");
                         break;
+                    }
+
+                    if (relogio.Elapsed - ultimaVerificacao >= IntervaloVerificacaoDisco)
+                    {
+                        ultimaVerificacao = relogio.Elapsed;
+                        if (MotivoParada(maximo) is { } motivo)
+                        {
+                            dono.EmitirParadaAutomatica(motivo);
+                            break;
+                        }
                     }
 
                     escritor.AvancarAte(AmostrasAte(relogio.Elapsed - Margem));
@@ -248,14 +296,32 @@ public sealed partial class GravadorNAudio : IGravador
                 escritor.AvancarAte(AmostrasAte(relogio.Elapsed));
                 arquivo.Flush();
             }
-            catch (IOException ex)
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             {
+                // Exceção não tratada numa thread encerra o processo: registra e deixa PararAsync finalizar o WAV
                 falha = ex;
             }
             finally
             {
                 Energia.ManterAcordado(false);
             }
+        }
+
+        /// <summary>Gravação esquecida ou disco quase cheio: para antes de corromper o arquivo ou encher o disco.</summary>
+        private string? MotivoParada(TimeSpan maximo)
+        {
+            if (relogio.Elapsed >= maximo)
+            {
+                return $"Tempo máximo de gravação atingido ({maximo.TotalHours:N0} h).";
+            }
+
+            var raiz = Path.GetPathRoot(Caminho);
+            if (raiz is not null && new DriveInfo(raiz).AvailableFreeSpace < (long)Math.Max(100, opcoes.MinimoEspacoLivreMb) * 1024 * 1024)
+            {
+                return "Pouco espaço livre em disco.";
+            }
+
+            return null;
         }
 
         private static long AmostrasAte(TimeSpan tempo) =>
@@ -267,6 +333,12 @@ public sealed partial class GravadorNAudio : IGravador
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Gravação encerrada ({Segundos:N0} s)")]
     private static partial void LogEncerrada(ILogger logger, double segundos);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Assinante de evento da gravação falhou ({Tipo}); gravação continua")]
+    private static partial void LogFalhaAssinante(ILogger logger, string tipo);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Gravação parada automaticamente: {Motivo}")]
+    private static partial void LogParadaAutomatica(ILogger logger, string motivo);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Gravação interrompida por falha ({Tipo})")]
     private static partial void LogFalha(ILogger logger, string tipo);

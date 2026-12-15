@@ -8,6 +8,12 @@ public sealed class OpcoesNexusMeet
     /// <summary>Pasta onde fica "Reunioes/". Obrigatória.</summary>
     public string PastaRaiz { get; set; } = string.Empty;
 
+    /// <summary>Identificação desta máquina no meta.json; vazio usa o nome do computador.</summary>
+    public string? NomeMaquina { get; set; }
+
+    /// <summary>Nome efetivo da máquina (minúsculas).</summary>
+    public string MaquinaEfetiva => (string.IsNullOrWhiteSpace(NomeMaquina) ? Environment.MachineName : NomeMaquina.Trim()).ToLowerInvariant();
+
     /// <summary>Nome do usuário desta máquina (canal 1).</summary>
     public string? NomeUsuario { get; set; }
 
@@ -31,6 +37,12 @@ public sealed class OpcoesAudio
 
     /// <summary>Grava o áudio do sistema no canal 2 (desligue para reunião só presencial).</summary>
     public bool GravarSistema { get; set; } = true;
+
+    /// <summary>Encerra sozinho depois disso (gravação esquecida). WAV tem limite de 4 GB ≈ 17 h.</summary>
+    public int MaxHorasGravacao { get; set; } = 8;
+
+    /// <summary>Encerra sozinho se o disco ficar com menos que isso livre.</summary>
+    public int MinimoEspacoLivreMb { get; set; } = 500;
 }
 
 public sealed class OpcoesWhisper
@@ -49,6 +61,9 @@ public sealed class OpcoesWhisper
 
     /// <summary>Segmentos com probabilidade de "sem fala" acima disso são descartados.</summary>
     public float LimiteSemFala { get; set; } = 0.6f;
+
+    /// <summary>Tamanho dos blocos enviados ao Whisper (1–30 min). Limita a memória usada.</summary>
+    public int MinutosPorBloco { get; set; } = 10;
 }
 
 public sealed class OpcoesProcessamento
@@ -58,6 +73,12 @@ public sealed class OpcoesProcessamento
     public int MaxTentativas { get; set; } = 3;
 
     public int RetomarProcessandoAposHoras { get; set; } = 6;
+
+    /// <summary>Espera após reservar e antes de começar, para detectar outra máquina pelo sync (docs/MULTI-MAQUINA.md).</summary>
+    public int SegundosConfirmacaoReserva { get; set; } = 60;
+
+    /// <summary>Intervalo entre verificações da fila quando nada a acorda.</summary>
+    public int SegundosEntreVerificacoes { get; set; } = 30;
 }
 
 public sealed class OpcoesRetencao
