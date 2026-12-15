@@ -65,6 +65,8 @@ public sealed class ProcessamentoTests : IDisposable
         public Task SalvarAsync(Reuniao reuniao, CancellationToken ct) => interno.SalvarAsync(reuniao, ct);
 
         public string ObterPasta(Reuniao reuniao) => interno.ObterPasta(reuniao);
+
+        public Task ExcluirAsync(Reuniao reuniao, CancellationToken ct) => interno.ExcluirAsync(reuniao, ct);
     }
 
     private ProcessadorReuniao Processador(ITranscritor transcritor, IRepositorioReunioes? repositorio = null) =>

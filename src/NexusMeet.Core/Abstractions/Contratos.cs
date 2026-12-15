@@ -76,4 +76,7 @@ public interface IRepositorioReunioes
 
     /// <summary>Caminho absoluto da pasta da reunião, sempre dentro da pasta raiz.</summary>
     string ObterPasta(Reuniao reuniao);
+
+    /// <summary>Apaga a pasta inteira da reunião (RN08: gravação curta; RN22: pedido de exclusão).</summary>
+    Task ExcluirAsync(Reuniao reuniao, CancellationToken ct);
 }

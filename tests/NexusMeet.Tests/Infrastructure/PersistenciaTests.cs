@@ -44,6 +44,18 @@ public sealed class PersistenciaTests : IDisposable
     }
 
     [Fact]
+    public async Task Excluir_apaga_a_pasta_da_reuniao()
+    {
+        var r = await repo.CriarAsync("Construtora Alfa", "Reunião curta", true, ct);
+        await File.WriteAllTextAsync(Path.Combine(repo.ObterPasta(r), "audio.wav"), "x", ct);
+
+        await repo.ExcluirAsync(r, ct);
+
+        Assert.False(Directory.Exists(repo.ObterPasta(r)));
+        Assert.Empty(await repo.ListarAsync(null, ct));
+    }
+
+    [Fact]
     public async Task Mesmo_titulo_no_mesmo_minuto_gera_ids_diferentes()
     {
         var a = await repo.CriarAsync("NSI", "Daily", true, ct);

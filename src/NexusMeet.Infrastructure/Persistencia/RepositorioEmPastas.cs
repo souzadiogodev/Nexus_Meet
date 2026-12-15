@@ -133,6 +133,19 @@ public sealed partial class RepositorioEmPastas : IRepositorioReunioes
         return ArquivosSeguros.CombinarDentroDe(raizReunioes, reuniao.Cliente, reuniao.Id);
     }
 
+    public Task ExcluirAsync(Reuniao reuniao, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(reuniao);
+        ct.ThrowIfCancellationRequested();
+        var pasta = ObterPasta(reuniao); // validada: sempre dentro da raiz
+        if (Directory.Exists(pasta))
+        {
+            Directory.Delete(pasta, recursive: true);
+        }
+
+        return Task.CompletedTask;
+    }
+
     private async Task<Reuniao?> LerAsync(string pasta, CancellationToken ct)
     {
         var caminhoMeta = Path.Combine(pasta, NomeMeta);
