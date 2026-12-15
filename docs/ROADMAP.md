@@ -10,7 +10,7 @@ Regra: cada fase precisa ser **usável sozinha** antes de ir para a próxima.
 - [ ] Gravar 5 min com NAudio (console `tools/ValidacaoGravacao` pronto; teste de 1 min ok) (mic + loopback) e verificar: buracos do loopback no silêncio, eco sem fone e sincronia entre os canais
 
 ## Fase 1: MVP (gravar + transcrever)
-- [ ] Criar a solução e os projetos (Core, Infrastructure, App, Tests) + `Directory.Build.props` (nullable, warnings como erro)
+- [x] Criar a solução e os projetos (Core, Infrastructure, App, Tests) + `Directory.Build.props` (nullable, warnings como erro)
 - [x] Models e interfaces no Core (regras de negócio na entidade `Reuniao`)
 - [x] `GravadorNAudio`: mic + loopback em 2 canais, resample 48k→16 kHz, preencher silêncio do loopback
 - [x] Impedir suspensão durante a gravação e emitir níveis de áudio (ícone na bandeja fica com a tela)
@@ -22,8 +22,8 @@ Regra: cada fase precisa ser **usável sozinha** antes de ir para a próxima.
 - [x] Recuperação ao abrir (reuniões presas em `Gravando`/`Processando`) e limpeza de temporários
 - [x] `FilaProcessamento` (BackgroundService), com até 3 tentativas, reserva entre máquinas e liberação do modelo quando ociosa
 - [x] Revisão de memória e robustez (ver ARQUITETURA.md, "Memória e robustez")
-- [ ] Tela: Cliente (com cliente novo), Título, checkbox de consentimento, Gravar/Parar, lista com status, reprocessar
-- [ ] Log em arquivo (Serilog)
+- [x] Tela: Cliente (com cliente novo), Título, checkbox de consentimento, Gravar/Parar, níveis, lista com status, reprocessar, excluir e bandeja
+- [x] Log em arquivo (Serilog, em `%LOCALAPPDATA%\NexusMeet\logs`, 14 dias, sem texto transcrito)
 - [ ] Áudio curto de teste em `tests/fixtures/`
 - [ ] Conectar a pasta `Reunioes` ao Claude e testar resumos
 - [ ] Usar em reuniões reais por 1–2 semanas
