@@ -16,6 +16,9 @@ public sealed partial class AlinhadorPorTempo : IAlinhador
     public static readonly TimeSpan JanelaEco = TimeSpan.FromSeconds(2);
     public const double SimilaridadeEco = 0.8;
 
+    /// <summary>Textos maiores que isso não entram na comparação de eco (limita o custo do Levenshtein).</summary>
+    private const int TamanhoMaximoComparacao = 400;
+
     public IReadOnlyList<Segmento> Alinhar(IReadOnlyList<Segmento> segmentos, IReadOnlyList<TrechoFalante> trechos)
     {
         ArgumentNullException.ThrowIfNull(segmentos);
@@ -26,8 +29,11 @@ public sealed partial class AlinhadorPorTempo : IAlinhador
             .Select(s => s with { Texto = s.Texto.Trim(), FalanteId = FalanteDe(s, trechos) })
             .ToList();
 
-        var doSistema = validos.Where(s => s.Canal == Canal.Sistema).ToList();
-        validos.RemoveAll(s => s.Canal == Canal.Microfone && EhEco(s, doSistema));
+        // Ordenado por início: cada fala do mic só é comparada com as do sistema dentro da janela de 2 s
+        // (busca binária), em vez de com todas — reuniões longas têm milhares de segmentos.
+        var doSistema = validos.Where(s => s.Canal == Canal.Sistema).OrderBy(s => s.Inicio).ToList();
+        var inicios = doSistema.Select(s => s.Inicio).ToList();
+        validos.RemoveAll(s => s.Canal == Canal.Microfone && EhEco(s, doSistema, inicios));
 
         return [.. validos.OrderBy(s => s.Inicio).ThenBy(s => s.Canal)];
     }
@@ -61,8 +67,25 @@ public sealed partial class AlinhadorPorTempo : IAlinhador
         return melhor.Trecho?.FalanteId ?? Falantes.Outros;
     }
 
-    private static bool EhEco(Segmento doMic, List<Segmento> doSistema) =>
-        doSistema.Any(s => (s.Inicio - doMic.Inicio).Duration() < JanelaEco && Similaridade(s.Texto, doMic.Texto) >= SimilaridadeEco);
+    private static bool EhEco(Segmento doMic, List<Segmento> doSistema, List<TimeSpan> inicios)
+    {
+        if (doMic.Texto.Length > TamanhoMaximoComparacao)
+        {
+            return false;
+        }
+
+        var i = inicios.BinarySearch(doMic.Inicio - JanelaEco);
+        for (i = i < 0 ? ~i : i; i < doSistema.Count && doSistema[i].Inicio < doMic.Inicio + JanelaEco; i++)
+        {
+            var s = doSistema[i];
+            if (s.Texto.Length <= TamanhoMaximoComparacao && Similaridade(s.Texto, doMic.Texto) >= SimilaridadeEco)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static int Levenshtein(string a, string b)
     {
