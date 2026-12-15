@@ -67,7 +67,7 @@ Prioridade: **M** = obrigatório (Must), **S** = importante (Should), **C** = de
 | RNF07 | Portabilidade | Windows 10/11 x64; publicação self-contained (não exige .NET instalado). |
 | RNF08 | Manutenibilidade | Dependências externas isoladas atrás de interfaces do Core; o Core não referencia pacotes. |
 | RNF09 | Interoperabilidade | Saídas em formatos abertos (Markdown, JSON, WAV/Opus) legíveis sem o app. |
-| RNF10 | Armazenamento | Áudio em 16 kHz, 16 bits, 2 canais (≈ 230 MB/h); ≈ 30 MB/h em Opus. |
+| RNF10 | Armazenamento | Áudio em 16 kHz, 16 bits, 2 canais (≈ 230 MB/h); ≈ 15 MB/h em Opus (32 kbps estéreo). |
 | RNF11 | Observabilidade | Log diário em arquivo com retenção de 30 dias. |
 | RNF12 | Conformidade | Atender às orientações de consentimento e retenção descritas em [LGPD.md](LGPD.md). |
 | RNF13 | Usabilidade | Iniciar uma gravação em no máximo 3 cliques a partir da tela principal. |

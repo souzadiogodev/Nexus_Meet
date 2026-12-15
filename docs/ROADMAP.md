@@ -29,12 +29,12 @@ Regra: cada fase precisa ser **usável sozinha** antes de ir para a próxima.
 - [ ] Usar em reuniões reais por 1–2 semanas
 
 ## Fase 2: Quem está falando
-- [ ] `SherpaDiarizador`
-- [ ] Alinhamento por sobreposição de tempo (Falante 1, 2...)
-- [ ] Tela de renomear falantes (atualiza `meta.json` e regera o `.md`)
-- [ ] Fluxo notebook grava → PC processa, testado com pasta sincronizada (o flag `AutoProcessar` já existe desde a Fase 1)
-- [ ] Compressão opcional para `.opus`
-- [ ] Retenção: apagar áudios após `ApagarAudioAposDias`
+- [x] `SherpaDiarizador` (em blocos de 20 min, falantes ligados entre blocos pela voz; só em reuniões online)
+- [x] Alinhamento por sobreposição de tempo (Falante 1, 2...)
+- [x] Tela de nomear falantes (atualiza `meta.json` e regera o `.md` e o `.json`)
+- [ ] Fluxo notebook grava → PC processa, testado com pasta sincronizada de verdade (lógica pronta e coberta por testes; falta o teste com as duas máquinas)
+- [x] Compressão opcional para `.opus` (Concentus, estéreo real, RN23)
+- [x] Retenção: apagar áudios após `ApagarAudioAposDias` (só de reuniões prontas)
 
 ## Fase 3: Extras
 - [ ] `NexusMeet.Mcp`: listar_reunioes, buscar, obter_reuniao

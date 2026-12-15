@@ -17,7 +17,8 @@
 | `Microsoft.Extensions.Hosting` / `Logging` / `Options` (10.0.x) | DI, config, log, `BackgroundService` da fila | 1 |
 | `System.Text.Json` | meta.json / transcricao.json | 1 |
 | `Serilog.Extensions.Hosting` + `Serilog.Sinks.File` | Log em arquivo | 1 |
-| `org.k2fsa.sherpa.onnx` | Diarização (quem está falando) | 2 |
+| `org.k2fsa.sherpa.onnx` (2.0.x) | Diarização (quem está falando) | 2 |
+| `Concentus` + `Concentus.OggFile` | Compressão Opus em C# puro (sem FFmpeg) | 2 |
 | `ModelContextProtocol` | Servidor MCP próprio | 3 |
 | `xunit.v3` (com `Assert`) | Testes, no Microsoft.Testing.Platform (`global.json`) | 1 |
 
@@ -31,12 +32,15 @@
 | `ggml-small.bin` | ~470 MB | Padrão no notebook |
 | `ggml-medium.bin` | ~1,5 GB | PC / quando precisar de mais precisão |
 | `ggml-large-v3-turbo.bin` | ~1,6 GB | PC com GPU |
-| sherpa-onnx: segmentação (pyannote) | dezenas de MB | Diarização |
-| sherpa-onnx: embedding de voz | dezenas de MB | Diarização / reconhecer voz cadastrada |
+| `pyannote-segmentation-3-0.onnx` | ~6 MB | Diarização: onde cada pessoa fala |
+| `3dspeaker-eres2net-base.onnx` | ~40 MB | Diarização: impressão de voz |
 
 ### Onde baixar
 - Whisper (ggml): https://huggingface.co/ggerganov/whisper.cpp (arquivos `ggml-*.bin`).
-- sherpa-onnx (diarização): página "Speaker diarization" da documentação do sherpa-onnx (k2-fsa), seção de modelos pré-treinados.
+- sherpa-onnx (diarização), nas releases oficiais do repositório k2-fsa/sherpa-onnx no GitHub:
+  - segmentação: `speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2` (usar o `model.onnx`, renomeado para `pyannote-segmentation-3-0.onnx`)
+  - embedding: `speaker-recongition-models/3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx` (renomeado para `3dspeaker-eres2net-base.onnx`)
+- Sem os modelos de diarização, o app funciona normalmente e o canal 2 fica como "Outros".
 - Registrar o SHA-256 de cada modelo baixado em `models/MODELOS.md` (local), para conferir se a cópia nas duas máquinas está íntegra.
 - `models/` fica na pasta do executável (ver `PastaModelos` na config).
 
@@ -49,11 +53,11 @@
 | NAudio | MIT |
 | whisper.cpp / Whisper.net / modelos Whisper | MIT |
 | sherpa-onnx | Apache-2.0 |
-| Modelo de segmentação pyannote | **verificar** (o modelo original exige aceitar termos no Hugging Face) |
-| Modelos de embedding de voz | **verificar** um por um |
+| Modelo de segmentação pyannote 3.0 (versão do sherpa-onnx) | MIT (CNRS) |
+| Modelo de embedding 3D-Speaker ERes2Net | Apache-2.0 |
+| Concentus | BSD (Opus) / Concentus.OggFile: MS-PL |
 
 ## Opcionais
-- **FFmpeg**: converter `.wav` → `.opus` (1h: ~230 MB → ~30 MB).
 - **Microfone USB de mesa**: reuniões presenciais. Faz mais diferença que qualquer ajuste de modelo.
 
 ## Fora de escopo (por enquanto)

@@ -103,6 +103,9 @@ Dependências: `App → Infrastructure → Core`, `Mcp → Infrastructure → Co
 | Falha em uma reunião | Vira tentativa registrada (RN13); a fila continua com as outras |
 | Falha num assinante de evento (tela) | Cada assinante é chamado isolado; não derruba a gravação nem a fila |
 | Eco em reunião longa | Comparação só dentro da janela de 2 s (busca binária), não todos contra todos |
+| Diarização em reunião longa | Blocos de 20 min (o sherpa exige o áudio inteiro em memória); falantes ligados entre blocos pela voz |
+| Falha na diarização | A reunião é transcrita com "Outros" em vez de falhar |
+| Compressão Opus | Conversão em fluxo, 1 s por vez; WAV só apagado depois do `.opus` registrado |
 | Mensagens de erro no meta.json | Caminhos pessoais trocados por `%USERPROFILE%`, `%TEMP%` e `<PastaRaiz>` |
 
 ## Nome da pasta da reunião
@@ -169,8 +172,10 @@ Dependências: `App → Infrastructure → Core`, `Mcp → Infrastructure → Co
     "Audio": {
       "DispositivoMicrofone": null,
       "GravarSistema": true,
-      "TaxaAmostragem": 16000,
-      "ComprimirOpus": false
+      "MaxHorasGravacao": 8,
+      "MinimoEspacoLivreMb": 500,
+      "ComprimirAposTranscrever": false,
+      "KbpsOpus": 32
     },
     "Whisper": {
       "Modelo": "models/ggml-small.bin",
@@ -178,10 +183,10 @@ Dependências: `App → Infrastructure → Core`, `Mcp → Infrastructure → Co
       "UsarGpu": false
     },
     "Diarizacao": {
-      "Habilitada": false,
-      "ModeloSegmentacao": "models/sherpa/segmentation.onnx",
-      "ModeloEmbedding": "models/sherpa/embedding.onnx",
-      "NumeroFalantes": null
+      "Ativa": true,
+      "ModeloSegmentacao": "models/pyannote-segmentation-3-0.onnx",
+      "ModeloEmbedding": "models/3dspeaker-eres2net-base.onnx",
+      "NumeroFalantes": 0
     },
     "Processamento": {
       "AutoProcessar": true,

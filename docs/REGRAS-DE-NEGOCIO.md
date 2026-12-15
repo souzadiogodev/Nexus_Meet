@@ -43,3 +43,4 @@ Regras que o sistema deve respeitar independentemente da tecnologia usada. Cada 
 | **RN20** | Áudios com mais de `ApagarAudioAposDias` (padrão 90) são apagados; a transcrição e o `meta.json` são mantidos, com `audio.arquivo = null`. |
 | **RN21** | Nenhum áudio sai da máquina por ação do app. Apenas o texto pode ser lido por ferramentas externas (Claude/MCP), por decisão do usuário. |
 | **RN22** | Um pedido de exclusão de participante é atendido apagando a pasta inteira da reunião. |
+| **RN23** | A compressão para `.opus` (opcional) só ocorre com a reunião `Pronto`. O WAV só é apagado depois que o `.opus` está gravado e registrado no `meta.json` com tamanho e hash; os dois canais são mantidos separados. |

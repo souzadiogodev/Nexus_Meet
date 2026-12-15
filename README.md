@@ -72,9 +72,12 @@ dotnet test               # roda os testes
 ## Status
 
 🚧 **Fase 0** (validação): consoles prontos; faltam as medições com áudio real.  
-🚧 **Fase 1** (MVP): Core, persistência, exportadores, alinhador, gravador e transcritor fila de processamento e tela prontos e testados; falta o uso real e a conexão com o Claude. Ver [docs/ROADMAP.md](docs/ROADMAP.md).
+🚧 **Fase 1** (MVP): código pronto e testado (gravador, transcritor, fila e tela); falta o uso real e a conexão com o Claude.
+
+🚧 **Fase 2** (quem está falando): diarização, nomear falantes, retenção e compressão Opus prontos e testados; falta testar o fluxo notebook → PC com a pasta sincronizada. Ver [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ### Últimas atualizações
+- Fase 2: diarização local (quem está falando) com sherpa-onnx, tela para nomear falantes, retenção de áudios antigos e compressão opcional para Opus.
 - Fase 1: tela WinForms (nova reunião com consentimento, Gravar/Parar com níveis, lista com status, reprocessar, excluir, bandeja), configuração em `appsettings.json` e log em arquivo.
 - Fase 1: fila de processamento em segundo plano com recuperação após falha; revisão de memória (transcrição em blocos, limites de gravação, liberação do modelo).
 - Fase 1: `GravadorNAudio` (mic + sistema sincronizados, sem suspensão do Windows) e `WhisperTranscritor` (ignora silêncio e alucinações); fluxo gravar → transcrever → exportar validado de ponta a ponta.
