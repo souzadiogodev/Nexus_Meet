@@ -4,7 +4,9 @@
     <OutputType>WinExe</OutputType>
     <RootNamespace>NexusMeet.App</RootNamespace>
     <AssemblyName>NexusMeet</AssemblyName>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- 10.0.22621: o vídeo (NexusMeet.Video) usa APIs WinRT de captura -->
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
     <PlatformTarget>x64</PlatformTarget>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -12,6 +14,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\NexusMeet.Infrastructure\NexusMeet.Infrastructure.csproj" />
+    <ProjectReference Include="..\NexusMeet.Video\NexusMeet.Video.csproj" />
   </ItemGroup>
 
   <ItemGroup>

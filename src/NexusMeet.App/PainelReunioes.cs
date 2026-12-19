@@ -5,6 +5,7 @@ using NexusMeet.Core.Models;
 using NexusMeet.Core.Regras;
 using NexusMeet.Infrastructure.Ata;
 using NexusMeet.Infrastructure.Processamento;
+using NexusMeet.Infrastructure.Video;
 
 namespace NexusMeet.App;
 
@@ -17,12 +18,13 @@ internal sealed partial class PainelReunioes : UserControl
     private readonly EditorFalantes editorFalantes;
     private readonly ILeitorTranscricao leitor;
     private readonly CadastroVozesOpcional cadastroVozes;
+    private readonly ArquivosVideo videos;
     private readonly ILogger<PainelReunioes> log;
     private readonly ListView lista = new() { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, MultiSelect = false, HideSelection = false };
     private bool recarregando;
 
     public PainelReunioes(IRepositorioReunioes repositorio, AcoesReuniao acoes, ServicoAta ata, EditorFalantes editorFalantes,
-        ILeitorTranscricao leitor, CadastroVozesOpcional cadastroVozes, ILogger<PainelReunioes> log)
+        ILeitorTranscricao leitor, CadastroVozesOpcional cadastroVozes, ArquivosVideo videos, ILogger<PainelReunioes> log)
     {
         this.repositorio = repositorio;
         this.acoes = acoes;
@@ -30,6 +32,7 @@ internal sealed partial class PainelReunioes : UserControl
         this.editorFalantes = editorFalantes;
         this.leitor = leitor;
         this.cadastroVozes = cadastroVozes;
+        this.videos = videos;
         this.log = log;
         Dock = DockStyle.Fill;
         MontarLista();
@@ -58,6 +61,7 @@ internal sealed partial class PainelReunioes : UserControl
         var menu = new ContextMenuStrip();
         var abrirTranscricao = menu.Items.Add("Abrir transcrição", null, (_, _) => AbrirSelecionada(transcricao: true));
         menu.Items.Add("Abrir pasta", null, (_, _) => AbrirSelecionada(transcricao: false));
+        var abrirVideos = menu.Items.Add("Abrir vídeos (só nesta máquina)", null, (_, _) => AbrirVideos());
         var renomear = menu.Items.Add("Nomear falantes...", null, async (_, _) => await NomearFalantesAsync());
         var abrirAta = menu.Items.Add("Abrir ata", null, (_, _) => AbrirAta());
         var gerarAta = menu.Items.Add("Gerar ata (Claude)", null, async (_, _) => await GerarAtaAsync());
@@ -76,6 +80,8 @@ internal sealed partial class PainelReunioes : UserControl
             var pronta = r.Status == StatusReuniao.Pronto;
             abrirTranscricao.Enabled = renomear.Enabled = gerarAta.Enabled = pronta;
             abrirAta.Enabled = File.Exists(ata.CaminhoAta(r));
+            abrirVideos.Visible = videos.Ativo || videos.TemVideos(r);
+            abrirVideos.Enabled = videos.TemVideos(r);
             gerarAta.Visible = ata.Ativa; // só aparece se o usuário ligou o envio para a API (RN25)
             reprocessar.Enabled = AcoesReuniao.PodeReprocessar(r);
             excluir.Enabled = AcoesReuniao.Livre(r);
@@ -152,6 +158,15 @@ internal sealed partial class PainelReunioes : UserControl
         else
         {
             Ui.Avisar(FindForm(), "Arquivo não encontrado (pode ainda estar sincronizando).", MessageBoxIcon.Information);
+        }
+    }
+
+    /// <summary>RN26: os vídeos ficam fora da pasta da reunião, numa pasta local desta máquina.</summary>
+    private void AbrirVideos()
+    {
+        if (Selecionada is { } r && videos.TemVideos(r))
+        {
+            Ui.Abrir(videos.PastaDa(r));
         }
     }
 

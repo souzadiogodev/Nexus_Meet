@@ -41,6 +41,8 @@ O buraco é procurado no `audio.wav`: o gravador preenche com zeros o que o disp
 
 ## Como funciona
 
+A captura é a mesma do app: o código fica em `src/NexusMeet.Video` (`CapturaTrecho`, `Janelas`, `Captura`). Esta ferramenta só adiciona as medições.
+
 1. A janela é capturada com **Windows.Graphics.Capture** (só a janela, não a tela; aparece uma borda amarela enquanto grava).
 2. O Windows só entrega quadro quando a janela muda. Quadros mais próximos que `1/fps` são descartados ali mesmo, e só o mais novo fica esperando o encoder.
 3. O **MediaTranscoder** (Media Foundation) reduz para a altura máxima e codifica em H.264 pela GPU, direto da textura capturada, sem copiar para a memória.

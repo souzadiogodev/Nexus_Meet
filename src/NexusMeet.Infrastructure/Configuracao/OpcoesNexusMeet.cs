@@ -32,6 +32,8 @@ public sealed class OpcoesNexusMeet
     public OpcoesAta Ata { get; set; } = new();
 
     public OpcoesRetencao Retencao { get; set; } = new();
+
+    public OpcoesVideo Video { get; set; } = new();
 }
 
 public sealed class OpcoesAudio
@@ -147,4 +149,36 @@ public sealed class OpcoesProcessamento
 public sealed class OpcoesRetencao
 {
     public int ApagarAudioAposDias { get; set; } = 90;
+}
+
+/// <summary>
+/// Fase 4: vídeo da janela da chamada. Cada reunião começa <b>sem</b> vídeo; o usuário liga e desliga na tela.
+/// O vídeo fica só nesta máquina, fora da PastaRaiz (que pode ser sincronizada), e nunca sai dela (RN26).
+/// Padrões medidos no notebook: H.264 720p 5 fps ≈ 165–213 MB/h.
+/// </summary>
+public sealed class OpcoesVideo
+{
+    /// <summary>Mostra os controles de vídeo na tela. Desligar esconde o recurso.</summary>
+    public bool Ativo { get; set; } = true;
+
+    /// <summary>Pasta dos vídeos; vazio usa %LOCALAPPDATA%\NexusMeet\videos. Nunca dentro da PastaRaiz.</summary>
+    public string? Pasta { get; set; }
+
+    /// <summary>Quadros por segundo (1–30). Reunião é quase tudo slide e rosto parado.</summary>
+    public int Fps { get; set; } = 5;
+
+    /// <summary>Altura máxima (240–1080); a proporção da janela é mantida.</summary>
+    public int AlturaMaxima { get; set; } = 720;
+
+    /// <summary>Taxa do encoder H.264 (100–8000 kbps).</summary>
+    public int Kbps { get; set; } = 500;
+
+    /// <summary>Apaga os vídeos de reuniões com mais de tantos dias. 0 desliga.</summary>
+    public int ApagarAposDias { get; set; } = 30;
+
+    /// <summary>Espaço máximo de todos os vídeos juntos; acima disso os mais antigos são apagados. 0 desliga.</summary>
+    public int LimiteGb { get; set; } = 20;
+
+    /// <summary>O vídeo para sozinho (o áudio continua) se o disco ficar com menos que isso livre.</summary>
+    public int MinimoEspacoLivreMb { get; set; } = 2000;
 }
