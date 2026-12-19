@@ -59,11 +59,12 @@ Para ocupar pouco espaço:
 - Codificar em **H.264 ou HEVC pelo hardware** (Media Foundation, usando o encoder da GPU), por qualidade constante: quando a tela não muda, quase não gasta bytes. Isso também deixa a CPU livre para o Whisper.
 - **Retenção própria**: apagar vídeos após X dias (`Video:ApagarAposDias`) e **limite total em GB** (`Video:LimiteGb`); ao passar do limite, apaga os mais antigos de reuniões prontas e avisa.
 - Mostrar na tela o tamanho do trecho que está sendo gravado.
-- Meta a medir no notebook: algo perto de 100–300 MB por hora a 720p/5 fps (estimativa, precisa confirmar).
+- Meta: 100–300 MB por hora a 720p/5 fps. Primeiro teste no notebook (1 min): **165–213 MB/h com H.264** (ver RESULTADOS-NOTEBOOK.md, seção 9).
 
 Tarefas:
-- [ ] Protótipo em `tools/ValidacaoVideo`: capturar uma janela por 10 min, medir tamanho, CPU e se o áudio gravado junto teve descontinuidades
-- [ ] Escolher codec (H.264 x HEVC) e fps padrão pelos números medidos
+- [x] Protótipo em `tools/ValidacaoVideo`: captura da janela, liga/desliga em trechos, mede tamanho, CPU e buracos no microfone
+- [ ] Rodar o protótipo por 10 min numa chamada de verdade (Teams/Meet) e com a janela mudando de tamanho
+- [ ] Escolher codec e fps padrão pelos números medidos (primeiro teste: H.264; o HEVC do notebook ignorou a taxa e gerou ~3x mais)
 - [ ] Botão Vídeo (iniciar/parar) na tela principal, habilitado só durante a gravação, com escolha da janela
 - [ ] Trechos no `meta.json` (arquivo, início, fim), sem o caminho absoluto da máquina
 - [ ] Retenção por dias e por limite em GB
