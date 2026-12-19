@@ -42,6 +42,33 @@ Regra: cada fase precisa ser **usável sozinha** antes de ir para a próxima.
 - [x] `IResumidor` opcional via API do Claude (ata automática ao terminar; desligado por padrão)
 - [ ] Avaliar como produto NSI ou módulo de outros sistemas (conferir licenças dos modelos, ver STACK.md)
 
+## Fase 4: Vídeo da janela da chamada (ideia futura, não iniciada)
+Gravar em vídeo só a janela da chamada (Teams, Meet, Zoom...), para uso próprio.
+
+Regras:
+- **Opcional** e desligado por padrão. Gravar o áudio nunca depende do vídeo.
+- **Liga e desliga a qualquer momento** durante a reunião, quantas vezes quiser, para gravar só o trecho necessário. Cada trecho vira um arquivo (`video-001.mp4`, `video-002.mp4`...) com o instante de início em relação ao áudio, para achar o trecho na transcrição depois.
+- **Não pode atrapalhar o áudio.** A captura de vídeo roda separada da gravação de áudio (thread e pipeline próprios). Se o vídeo falhar, travar ou ficar sem espaço, ele para sozinho, avisa na tela e o áudio continua.
+- **Fica só na máquina.** Nunca vai para a nuvem nem para a Anthropic, e fica fora da `PastaRaiz` (que pode ser sincronizada), por exemplo em `%LOCALAPPDATA%\NexusMeet\videos\<pasta-da-reuniao>\`.
+- O vídeo não leva áudio. O som continua no `.wav`/`.opus` da reunião.
+
+Para ocupar pouco espaço:
+- Capturar **só a janela** escolhida (Windows.Graphics.Capture), não a tela inteira.
+- **Poucos quadros por segundo** (padrão 5 fps; reunião é quase tudo slide e rosto parado). Configurável.
+- **Resolução máxima de 720p**, reduzindo se a janela for maior.
+- Codificar em **H.264 ou HEVC pelo hardware** (Media Foundation, usando o encoder da GPU), por qualidade constante: quando a tela não muda, quase não gasta bytes. Isso também deixa a CPU livre para o Whisper.
+- **Retenção própria**: apagar vídeos após X dias (`Video:ApagarAposDias`) e **limite total em GB** (`Video:LimiteGb`); ao passar do limite, apaga os mais antigos de reuniões prontas e avisa.
+- Mostrar na tela o tamanho do trecho que está sendo gravado.
+- Meta a medir no notebook: algo perto de 100–300 MB por hora a 720p/5 fps (estimativa, precisa confirmar).
+
+Tarefas:
+- [ ] Protótipo em `tools/ValidacaoVideo`: capturar uma janela por 10 min, medir tamanho, CPU e se o áudio gravado junto teve descontinuidades
+- [ ] Escolher codec (H.264 x HEVC) e fps padrão pelos números medidos
+- [ ] Botão Vídeo (iniciar/parar) na tela principal, habilitado só durante a gravação, com escolha da janela
+- [ ] Trechos no `meta.json` (arquivo, início, fim), sem o caminho absoluto da máquina
+- [ ] Retenção por dias e por limite em GB
+- [ ] Teste: falha no vídeo não interrompe nem corrompe o áudio
+
 ## Riscos conhecidos
 | Risco | Mitigação |
 |---|---|
@@ -53,4 +80,6 @@ Regra: cada fase precisa ser **usável sozinha** antes de ir para a próxima.
 | Whisper inventa texto no silêncio | VAD antes da transcrição |
 | Duas máquinas processam a mesma reunião | Auto-processar só no PC; reler o meta antes de começar |
 | App fecha no meio da gravação | Recuperação do `.wav` ao abrir |
+| Vídeo atrapalha o áudio (CPU, disco) | Encoder de hardware, poucos fps, captura em pipeline separado; o vídeo para sozinho se der erro |
+| Vídeos enchem o disco | 720p/5 fps, qualidade constante, retenção por dias e limite em GB |
 | Over-engineering | Não começar a fase seguinte antes de usar a anterior de verdade |
