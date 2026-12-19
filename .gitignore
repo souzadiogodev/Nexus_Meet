@@ -30,6 +30,8 @@ transcricao.md
 *.mp3
 *.m4a
 *.flac
+*.mp4
+*.mkv
 *.ogg
 # Regras locais do assistente de código (não versionar)
 regras.md

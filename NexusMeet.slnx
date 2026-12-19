@@ -10,6 +10,7 @@
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/ValidacaoGravacao/ValidacaoGravacao.csproj" />
+    <Project Path="tools/ValidacaoVideo/ValidacaoVideo.csproj" />
     <Project Path="tools/ValidacaoWhisper/ValidacaoWhisper.csproj" />
   </Folder>
 </Solution>

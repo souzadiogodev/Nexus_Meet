@@ -52,6 +52,7 @@ tests/
 tools/
   ValidacaoWhisper/          Console da Fase 0 (medir tempo de transcrição)
   ValidacaoGravacao/         Console da Fase 0 (gravar mic + sistema e medir)
+  ValidacaoVideo/            Console da Fase 4 (gravar a janela em vídeo e medir)
   docs-pdf/                  Gera o PDF da documentação
 models/                      Modelos Whisper/sherpa (local, fora do git)
 ```

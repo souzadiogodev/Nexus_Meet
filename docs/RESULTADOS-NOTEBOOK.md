@@ -259,3 +259,27 @@ Observação: nesse áudio, os tempos do Whisper começaram em 0:00, embora a fa
 - [ ] Passo 8: alucinação no silêncio (VAD)
 - [ ] Passo 9: teste de ponta a ponta no app
 - [ ] Opcional: `medium` na bateria
+
+## 9. Vídeo da janela: primeiro teste do protótipo (Fase 4, 19/12/2026)
+
+`tools/ValidacaoVideo`, 1 min gravando a janela do Windows Terminal (texto mudando o tempo todo), com o áudio sendo gravado junto pelo `GravadorNAudio`. Janela de 1483x762, reduzida para **1400x720**, 5 fps, 500 kbps. `--alternar` liga e desliga o vídeo a cada 15 s (ou 30 s).
+
+| Medida | H.264 | HEVC |
+|---|---|---|
+| Trechos | 2 × 15 s (0–15 s e 30–45 s) | 1 × 30 s |
+| Tamanho | 0,8 MB + 0,9 MB | 5,3 MB |
+| **Projeção por hora** | **165–213 MB/h** ✅ | 638 MB/h ❌ |
+| Quadros gravados / recebidos | 61/131 e 64/136 (limite de 5 fps funcionando) | 126/267 |
+| Duração dos `.mp4` | 14 s e 15 s (bate com o trecho) | — |
+| CPU do processo com vídeo | 0,4%–0,7% | 0,5% |
+| CPU só com áudio | 0,1% | — |
+| Buracos no microfone | **0** (com e sem vídeo) | **0** |
+
+**Conclusões:**
+- Ligar e desligar o vídeo no meio da gravação não afetou o áudio: nenhum buraco no microfone.
+- O encoder roda na GPU (Radeon integrada): o processo quase não usa CPU, então sobra CPU para o Whisper.
+- H.264 ficou dentro da meta. O HEVC do notebook ignorou a taxa pedida e gerou ~3x mais: **usar H.264**.
+- Corrigido durante o teste: com a tela parada o Windows não manda quadros, e o `.mp4` terminava antes do trecho (8 s em vez de 15 s). Agora o último quadro é repetido na parada.
+- O microfone leva ~0,4 s para começar a entregar áudio. Isso é normal e não conta como buraco.
+
+**Falta:** 10 min numa chamada real (rostos e tela compartilhada gastam mais que texto) e o teste com a janela mudando de tamanho.
