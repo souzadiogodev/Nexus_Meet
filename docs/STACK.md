@@ -44,7 +44,7 @@
   - embedding: `speaker-recongition-models/3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx` (renomeado para `3dspeaker-eres2net-base.onnx`)
 - Sem os modelos de diarização, o app funciona normalmente e o canal 2 fica como "Outros".
 - Registrar o SHA-256 de cada modelo baixado em `models/MODELOS.md` (local), para conferir se a cópia nas duas máquinas está íntegra.
-- `models/` fica na pasta do executável (ver `PastaModelos` na config).
+- `models/` fica na pasta do executável (ver `PastaModelos` na config). Rodando do código-fonte, basta deixar os modelos no `models/` da raiz do repositório: o app procura nas pastas acima do executável.
 
 ### VAD (detecção de voz)
 - Whisper.net/whisper.cpp tem suporte a VAD (Silero); validar na Fase 0. Alternativa: o VAD do sherpa-onnx.

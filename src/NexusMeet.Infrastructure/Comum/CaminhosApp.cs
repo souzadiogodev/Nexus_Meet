@@ -1,13 +1,46 @@
-namespace NexusMeet.Infrastructure.Comum;
+﻿namespace NexusMeet.Infrastructure.Comum;
 
 /// <summary>Pastas da aplicação: temporários (%TEMP%\NexusMeet) e modelos (relativos ao executável).</summary>
 public static class CaminhosApp
 {
     public static readonly string PastaTemporaria = Path.Combine(Path.GetTempPath(), "NexusMeet");
 
-    /// <summary>Caminhos relativos partem da pasta do executável (docs/ARQUITETURA.md).</summary>
-    public static string ResolverModelo(string caminho) =>
-        Path.IsPathFullyQualified(caminho) ? caminho : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, caminho));
+    /// <summary>Quantas pastas acima do executável procurar (bin\Release\net10.0-windows...\ fica 5 níveis abaixo da raiz do repositório).</summary>
+    internal const int NiveisAcima = 6;
+
+    /// <summary>
+    /// Caminhos relativos partem da pasta do executável (docs/ARQUITETURA.md). Se o modelo não estiver lá,
+    /// procura nas pastas acima: rodando do código-fonte, acha o <c>models/</c> da raiz do repositório sem copiar
+    /// nem criar atalho. Se não achar em lugar nenhum, devolve o caminho ao lado do executável (é o que a
+    /// mensagem de erro mostra).
+    /// </summary>
+    public static string ResolverModelo(string caminho) => ResolverModelo(caminho, AppContext.BaseDirectory);
+
+    internal static string ResolverModelo(string caminho, string pastaBase)
+    {
+        if (Path.IsPathFullyQualified(caminho))
+        {
+            return caminho;
+        }
+
+        var aoLado = Path.GetFullPath(Path.Combine(pastaBase, caminho));
+        if (File.Exists(aoLado))
+        {
+            return aoLado;
+        }
+
+        var pasta = Directory.GetParent(Path.TrimEndingDirectorySeparator(Path.GetFullPath(pastaBase)));
+        for (var i = 0; i < NiveisAcima && pasta is not null; i++, pasta = pasta.Parent)
+        {
+            var candidato = Path.GetFullPath(Path.Combine(pasta.FullName, caminho));
+            if (File.Exists(candidato))
+            {
+                return candidato;
+            }
+        }
+
+        return aoLado;
+    }
 
     /// <summary>Cria uma subpasta temporária exclusiva.</summary>
     public static string NovaPastaTemporaria() =>

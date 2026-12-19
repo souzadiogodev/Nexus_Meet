@@ -235,7 +235,7 @@ A tela não tem regra de negócio: ela chama serviços da Infrastructure (`Servi
 Cada máquina tem o próprio `appsettings.json` (ver [MULTI-MAQUINA.md](MULTI-MAQUINA.md)).
 
 - `Video` (fase 4): `Ativo` mostra os controles de vídeo na tela (cada reunião começa sem vídeo). `Pasta` vazia usa `%LOCALAPPDATA%\NexusMeet\videos`; uma pasta dentro da `PastaRaiz` é recusada. O vídeo para sozinho, sem parar o áudio, se o disco ficar abaixo de `MinimoEspacoLivreMb` (o áudio só para abaixo de `Audio:MinimoEspacoLivreMb`, que é menor).
-- Caminhos relativos (`PastaModelos`, `Whisper.Modelo`) são resolvidos a partir da **pasta do executável**.
+- Caminhos relativos (`PastaModelos`, `Whisper.Modelo`) são resolvidos a partir da **pasta do executável**. Se o arquivo não estiver lá, o app procura até 6 pastas acima: rodando do código-fonte (`bin\Release\net10.0-windows10.0.22621.0\`), acha o `models/` da raiz do repositório sem copiar nem criar atalho.
 - Clientes: a lista inicial vem da config; a tela permite digitar um cliente novo, que passa a existir como pasta em `Reunioes/`. A lista exibida = config ∪ pastas existentes.
 - Log (Serilog): `logs/nexusmeet-AAAAMMDD.log` na pasta do executável, mantendo 30 dias.
 
