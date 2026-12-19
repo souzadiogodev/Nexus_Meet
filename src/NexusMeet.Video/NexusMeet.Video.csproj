@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>NexusMeet.Video</RootNamespace>
+    <!-- Fase 4: Windows.Graphics.Capture e Windows.Media.Transcoding vêm das projeções WinRT do SDK do Windows.
+         Fica num projeto à parte para o resto do app não depender do WinRT. -->
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <!-- Só para LibraryImport e chamadas na vtable de D3D11/Win32 (Interop.cs) -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NexusMeet.Infrastructure\NexusMeet.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

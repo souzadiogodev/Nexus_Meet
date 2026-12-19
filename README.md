@@ -45,6 +45,7 @@ docs/                        Documentação (.md + pdf/)
 src/
   NexusMeet.Core/            Modelos e interfaces (sem pacotes externos)
   NexusMeet.Infrastructure/  Áudio, Whisper, diarização, exportação, persistência, fila
+  NexusMeet.Video/           Vídeo da janela da chamada (Fase 4, WinRT, opcional)
   NexusMeet.App/             Interface WinForms
 tests/
   NexusMeet.Tests/           Testes automatizados
@@ -80,6 +81,7 @@ dotnet test               # roda os testes
 🚧 **Fase 3** (extras): servidor MCP, vozes cadastradas e ata automática prontos e testados; a ata ainda não foi testada contra a API real.
 
 ### Últimas atualizações
+- Fase 4 (em teste, branch `dev`): vídeo opcional da janela da chamada. Liga e desliga durante a gravação, H.264 pela GPU (~165–213 MB/h no notebook), fica só na máquina, com retenção por dias e por GB. Falha no vídeo nunca para o áudio. 140 testes.
 - Revisão de Clean Code e SOLID: regras de gravação fora da tela (`ServicoGravacao`, `AcoesReuniao`), lista em `PainelReunioes`, processamento em etapas nomeadas, leitor de transcrição, compressor e erros da ata atrás de interfaces do Core. 104 testes.
 - Roteiro de validação no notebook (`docs/VALIDACAO-NOTEBOOK.md`): testes, medições da Fase 0 e tabelas para preencher.
 - Fase 3: servidor MCP somente leitura para o Claude consultar as reuniões, reconhecimento de vozes cadastradas (com consentimento, local e criptografado) e ata automática opcional via API do Claude.

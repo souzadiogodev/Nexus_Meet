@@ -14,6 +14,8 @@ using NexusMeet.Infrastructure.Exportacao;
 using NexusMeet.Infrastructure.Persistencia;
 using NexusMeet.Infrastructure.Processamento;
 using NexusMeet.Infrastructure.Transcricao;
+using NexusMeet.Infrastructure.Video;
+using NexusMeet.Video;
 using Serilog;
 using Serilog.Events;
 
@@ -124,6 +126,9 @@ internal static class Program
         });
         s.AddSingleton(sp => new CadastroVozesOpcional(
             sp.GetRequiredService<RecursosOpcionais>().Diarizacao ? sp.GetRequiredService<CadastroVozes>() : null));
+        // Fase 4: vídeo da janela, local e opcional (RN26)
+        s.AddSingleton<ArquivosVideo>();
+        s.AddSingleton<IGravadorVideo, GravadorVideoWindows>();
         s.AddSingleton<ServicoGravacao>();
         s.AddSingleton<AcoesReuniao>();
         s.AddSingleton<PainelReunioes>();

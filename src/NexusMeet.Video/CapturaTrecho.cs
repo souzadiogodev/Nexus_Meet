@@ -7,11 +7,15 @@ using Windows.Graphics.DirectX.Direct3D11;
 using Windows.Media.Core;
 using Windows.Media.MediaProperties;
 using Windows.Media.Transcoding;
+using NexusMeet.Infrastructure.Video;
 
-namespace NexusMeet.Tools.ValidacaoVideo;
+namespace NexusMeet.Video;
 
 /// <summary>Configuração do vídeo. Os padrões priorizam pouco espaço em disco.</summary>
-internal sealed record ConfigVideo(int Fps, int AlturaMaxima, int Kbps, bool Hevc);
+public sealed record ConfigVideo(int Fps, int AlturaMaxima, int Kbps, bool Hevc = false)
+{
+    public static ConfigVideo De(ConfigCaptura config) => new(config.Fps, config.AlturaMaxima, config.Kbps);
+}
 
 /// <summary>
 /// Um trecho de vídeo: captura uma janela (Windows.Graphics.Capture) e grava um .mp4 sem áudio,
@@ -22,7 +26,7 @@ internal sealed record ConfigVideo(int Fps, int AlturaMaxima, int Kbps, bool Hev
 /// Se a janela mudar de tamanho, o conteúdo é cortado ao tamanho inicial e <see cref="MudouTamanho"/> fica
 /// verdadeiro; quem chama fecha o trecho e abre outro.
 /// </remarks>
-internal sealed class TrechoVideo : IAsyncDisposable
+public sealed class CapturaTrecho : IAsyncDisposable
 {
     private static readonly TimeSpan EsperaEncerrar = TimeSpan.FromSeconds(15);
 
@@ -47,7 +51,7 @@ internal sealed class TrechoVideo : IAsyncDisposable
     private volatile bool janelaFechada;
     private bool encerrado;
 
-    private TrechoVideo(GraphicsCaptureItem item, IDirect3DDevice dispositivo, string caminho, ConfigVideo config, TimeSpan inicioNoAudio)
+    private CapturaTrecho(GraphicsCaptureItem item, IDirect3DDevice dispositivo, string caminho, ConfigVideo config, TimeSpan inicioNoAudio)
     {
         Caminho = caminho;
         InicioNoAudio = inicioNoAudio;
@@ -104,10 +108,17 @@ internal sealed class TrechoVideo : IAsyncDisposable
         }
     }
 
-    public static async Task<TrechoVideo> IniciarAsync(
+    public static async Task<CapturaTrecho> IniciarAsync(
         GraphicsCaptureItem item, IDirect3DDevice dispositivo, string caminho, ConfigVideo config, TimeSpan inicioNoAudio)
     {
-        var trecho = new TrechoVideo(item, dispositivo, caminho, config, inicioNoAudio);
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(config);
+        if (item.Size.Width < 2 || item.Size.Height < 2)
+        {
+            throw new InvalidOperationException("A janela está minimizada ou pequena demais para gravar.");
+        }
+
+        var trecho = new CapturaTrecho(item, dispositivo, caminho, config, inicioNoAudio);
         try
         {
             await trecho.PrepararAsync(config);
@@ -131,7 +142,8 @@ internal sealed class TrechoVideo : IAsyncDisposable
         };
         fonte.SampleRequested += AmostraPedida;
 
-        TamanhoSaida = CalcularSaida(TamanhoCaptura, config.AlturaMaxima);
+        var (largura, altura) = RegrasVideo.TamanhoSaida(TamanhoCaptura.Width, TamanhoCaptura.Height, config.AlturaMaxima);
+        TamanhoSaida = new SizeInt32 { Width = largura, Height = altura };
         var perfil = config.Hevc
             ? MediaEncodingProfile.CreateHevc(VideoEncodingQuality.HD720p)
             : MediaEncodingProfile.CreateMp4(VideoEncodingQuality.HD720p);
@@ -163,14 +175,6 @@ internal sealed class TrechoVideo : IAsyncDisposable
                 Falha = ex;
             }
         });
-    }
-
-    /// <summary>Mantém a proporção, limita a altura e arredonda para par (exigência do H.264/HEVC).</summary>
-    internal static SizeInt32 CalcularSaida(SizeInt32 captura, int alturaMaxima)
-    {
-        var altura = Math.Min(captura.Height, alturaMaxima);
-        var largura = (int)Math.Round(captura.Width * (double)altura / captura.Height);
-        return new SizeInt32 { Width = Math.Max(2, largura & ~1), Height = Math.Max(2, altura & ~1) };
     }
 
     private void QuadroChegou(Direct3D11CaptureFramePool remetente, object args)

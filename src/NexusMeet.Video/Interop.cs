@@ -4,13 +4,13 @@ using Windows.Graphics.Capture;
 using Windows.Graphics.DirectX.Direct3D11;
 using WinRT;
 
-namespace NexusMeet.Tools.ValidacaoVideo;
+namespace NexusMeet.Video;
 
 /// <summary>Uma janela que pode ser gravada.</summary>
-internal sealed record Janela(nint Hwnd, string Titulo, string Processo, bool Minimizada);
+public sealed record Janela(nint Hwnd, string Titulo, string Processo, bool Minimizada);
 
 /// <summary>Lista as janelas visíveis do Windows (as mesmas que aparecem na barra de tarefas).</summary>
-internal static partial class Janelas
+public static partial class Janelas
 {
     private const int GwlExStyle = -20;
     private const long WsExToolWindow = 0x80;
@@ -136,7 +136,7 @@ internal static partial class Janelas
 }
 
 /// <summary>Ponte entre Win32/D3D11 e as APIs WinRT de captura.</summary>
-internal static partial class Captura
+public static partial class Captura
 {
     private static readonly Guid IidDxgiDevice = new("54ec77fa-1377-44e6-8c32-88fd5f44c84c");
     private static readonly Guid IidMultithread = new("9b7e4e00-342c-4106-a19f-4f2704f689f0");

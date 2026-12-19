@@ -21,6 +21,7 @@ NexusMeet.sln
 │  │  │  └─ StatusReuniao.cs      (Gravando, Gravado, Processando, Pronto, Erro)
 │  │  └─ Abstractions/
 │  │     ├─ IGravador.cs
+│  │     ├─ Video.cs               (IGravadorVideo, JanelaCaptura, TrechoVideo — fase 4)
 │  │     ├─ ITranscritor.cs
 │  │     ├─ IDiarizador.cs
 │  │     ├─ IAlinhador.cs
@@ -37,7 +38,8 @@ NexusMeet.sln
 │  │  ├─ Exportacao/MarkdownExportador.cs
 │  │  ├─ Exportacao/JsonExportador.cs
 │  │  ├─ Persistencia/RepositorioEmPastas.cs, LeitorTranscricaoJson.cs
-│  │  ├─ Gravacao/ServicoGravacao.cs        (UC01/UC02: RN02, RN08)
+│  │  ├─ Gravacao/ServicoGravacao.cs        (UC01/UC02: RN02, RN08; liga/desliga o vídeo, RN26)
+│  │  ├─ Video/ArquivosVideo.cs, RegrasVideo.cs  (pasta local, trechos.json, retenção do vídeo)
 │  │  ├─ Processamento/FilaProcessamento.cs  (BackgroundService)
 │  │  ├─ Processamento/ProcessadorReuniao.cs, AcoesReuniao.cs, EditorFalantes.cs
 │  │  ├─ Ata/ResumidorClaude.cs, ServicoAta.cs  (fase 3, opcional)
@@ -50,6 +52,11 @@ NexusMeet.sln
 │  │  ├─ FrmFalantes               (renomear "Falante 2" → "Bruno")
 │  │  └─ FrmVozes                  (vozes cadastradas)
 │  │
+│  ├─ NexusMeet.Video (fase 4)     // captura da janela (WinRT), separado do resto
+│  │  ├─ GravadorVideoWindows.cs   (IGravadorVideo: trechos, troca de tamanho, disco, paradas automáticas)
+│  │  ├─ CapturaTrecho.cs          (Windows.Graphics.Capture → H.264 pela GPU, Media Foundation)
+│  │  └─ Interop.cs                (lista de janelas, D3D11)
+│  │
 │  └─ NexusMeet.Mcp (fase 3)       // servidor MCP opcional
 │     └─ Tools: listar_clientes, listar_reunioes, buscar, obter_reuniao
 │
@@ -57,7 +64,7 @@ NexusMeet.sln
    └─ NexusMeet.Tests              (alinhador, exportadores, repositório)
 ```
 
-Dependências: `App → Infrastructure → Core`, `Mcp → Infrastructure → Core`. O Core não referencia ninguém.
+Dependências: `App → Video → Infrastructure → Core`, `Mcp → Infrastructure → Core`. O Core não referencia ninguém. Só o `NexusMeet.Video` e o App usam o TFM `net10.0-windows10.0.22621.0` (APIs WinRT de captura); o resto continua em `net10.0-windows`.
 
 A tela não tem regra de negócio: ela chama serviços da Infrastructure (`ServicoGravacao`, `AcoesReuniao`, `EditorFalantes`, `ServicoAta`), que dependem só das interfaces do Core (`IGravador`, `ITranscritor`, `IDiarizador`, `IResumidor`, `ICompressorAudio`, `ILeitorTranscricao`, `IRepositorioReunioes`). Quais recursos opcionais existem (diarização, ata) é decidido uma vez no `Program.cs`.
 
@@ -131,6 +138,13 @@ A tela não tem regra de negócio: ela chama serviços da Infrastructure (`Servi
       ├─ meta.json
       ├─ transcricao.json     (para código / MCP)
       └─ transcricao.md       (para leitura e para o Claude)
+
+%LOCALAPPDATA%\NexusMeet\videos\      (fase 4, só nesta máquina, nunca sincronizado — RN26)
+└─ Construtora-Alfa/
+   └─ 2026-12-15_1400_alinhamento-rh/
+      ├─ video-001.mp4        (um arquivo por vez que o vídeo foi ligado, ou por troca de tamanho da janela)
+      ├─ video-002.mp4
+      └─ trechos.json         (arquivo, início e fim em relação ao áudio, bytes)
 ```
 
 ### meta.json
@@ -203,6 +217,16 @@ A tela não tem regra de negócio: ela chama serviços da Infrastructure (`Servi
     },
     "Retencao": {
       "ApagarAudioAposDias": 90
+    },
+    "Video": {
+      "Ativo": true,
+      "Pasta": null,
+      "Fps": 5,
+      "AlturaMaxima": 720,
+      "Kbps": 500,
+      "ApagarAposDias": 30,
+      "LimiteGb": 20,
+      "MinimoEspacoLivreMb": 2000
     }
   }
 }
@@ -210,6 +234,7 @@ A tela não tem regra de negócio: ela chama serviços da Infrastructure (`Servi
 
 Cada máquina tem o próprio `appsettings.json` (ver [MULTI-MAQUINA.md](MULTI-MAQUINA.md)).
 
+- `Video` (fase 4): `Ativo` mostra os controles de vídeo na tela (cada reunião começa sem vídeo). `Pasta` vazia usa `%LOCALAPPDATA%\NexusMeet\videos`; uma pasta dentro da `PastaRaiz` é recusada. O vídeo para sozinho, sem parar o áudio, se o disco ficar abaixo de `MinimoEspacoLivreMb` (o áudio só para abaixo de `Audio:MinimoEspacoLivreMb`, que é menor).
 - Caminhos relativos (`PastaModelos`, `Whisper.Modelo`) são resolvidos a partir da **pasta do executável**.
 - Clientes: a lista inicial vem da config; a tela permite digitar um cliente novo, que passa a existir como pasta em `Reunioes/`. A lista exibida = config ∪ pastas existentes.
 - Log (Serilog): `logs/nexusmeet-AAAAMMDD.log` na pasta do executável, mantendo 30 dias.

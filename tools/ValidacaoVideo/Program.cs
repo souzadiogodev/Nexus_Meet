@@ -12,6 +12,7 @@ using Microsoft.Extensions.Options;
 using NexusMeet.Infrastructure.Audio;
 using NexusMeet.Infrastructure.Configuracao;
 using NexusMeet.Tools.ValidacaoVideo;
+using NexusMeet.Video;
 using Windows.Graphics.Capture;
 using Windows.Graphics.DirectX.Direct3D11;
 
@@ -133,7 +134,7 @@ await gravador.IniciarAsync(caminhoAudio, CancellationToken.None);
 var processo = Process.GetCurrentProcess();
 var cpu = new MedidorCpu(processo);
 var trechos = new List<ResumoTrecho>();
-TrechoVideo? atual = null;
+CapturaTrecho? atual = null;
 var numero = 0;
 var ultimoStatus = TimeSpan.Zero;
 var ultimaAlternancia = TimeSpan.Zero;
@@ -148,7 +149,7 @@ async Task LigarVideo()
     var caminho = Path.Combine(opcoes.Pasta, $"video-{++numero:000}.mp4");
     try
     {
-        atual = await TrechoVideo.IniciarAsync(item, dispositivo, caminho, opcoes.Video, relogio.Elapsed);
+        atual = await CapturaTrecho.IniciarAsync(item, dispositivo, caminho, opcoes.Video, relogio.Elapsed);
     }
     catch (Exception ex) when (ex is not OutOfMemoryException)
     {

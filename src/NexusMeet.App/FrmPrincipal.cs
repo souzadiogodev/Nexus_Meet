@@ -22,6 +22,7 @@ internal sealed partial class FrmPrincipal : Form
     private readonly ServicoGravacao gravacao;
     private readonly IRepositorioReunioes repositorio;
     private readonly IGravador gravador;
+    private readonly IGravadorVideo gravadorVideo;
     private readonly FilaProcessamento fila;
     private readonly PainelReunioes painel;
     private readonly RepositorioVozes vozes;
@@ -42,19 +43,24 @@ internal sealed partial class FrmPrincipal : Form
     private readonly System.Windows.Forms.Timer relogio = new() { Interval = 500 };
     private readonly System.Windows.Forms.Timer atualizacao = new() { Interval = 30_000 };
     private readonly ToolStripMenuItem menuGravar = new("Gravar");
+    private readonly ComboBox cmbJanela = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 420 };
+    private readonly Button btnVideo = new() { AutoSize = true, Height = 30, Text = "▶ Gravar vídeo", Enabled = false };
+    private readonly Label lblVideo = new() { AutoSize = true, Margin = new Padding(8, 8, 0, 0), Text = "Liga durante a gravação; fica só nesta máquina." };
+    private bool ocupadoVideo;     // evita cliques duplos durante ligar/desligar o vídeo
 
     private Stopwatch cronometro = new();
     private bool ocupado;          // evita cliques duplos durante Iniciar/Parar
     private bool saindo;
     private bool carregandoMicrofones; // repovoar a lista não conta como escolha do usuário
 
-    public FrmPrincipal(ServicoGravacao gravacao, IRepositorioReunioes repositorio, IGravador gravador, FilaProcessamento fila,
+    public FrmPrincipal(ServicoGravacao gravacao, IRepositorioReunioes repositorio, IGravador gravador, IGravadorVideo gravadorVideo, FilaProcessamento fila,
         PainelReunioes painel, RepositorioVozes vozes, PreferenciasLocais preferencias, IOptions<OpcoesNexusMeet> opcoes, ILogger<FrmPrincipal> log)
     {
         ArgumentNullException.ThrowIfNull(opcoes);
         this.gravacao = gravacao;
         this.repositorio = repositorio;
         this.gravador = gravador;
+        this.gravadorVideo = gravadorVideo;
         this.fila = fila;
         this.painel = painel;
         this.vozes = vozes;
@@ -99,7 +105,17 @@ internal sealed partial class FrmPrincipal : Form
         var controles = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 8, 0, 0) };
         controles.Controls.AddRange([btnGravar, lblTempo, niveis]);
         lblTempo.Margin = new Padding(16, 6, 16, 0);
-        formulario.Controls.Add(controles, 1, 4);
+        formulario.Controls.Add(controles, 1, 5);
+
+        // Fase 4 (RN26): vídeo opcional da janela da chamada
+        if (gravacao.VideoDisponivel)
+        {
+            var video = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
+            video.Controls.AddRange([cmbJanela, btnVideo, lblVideo]);
+            btnVideo.Margin = new Padding(8, 0, 0, 0);
+            formulario.Controls.Add(Rotulo("Vídeo"), 0, 4);
+            formulario.Controls.Add(video, 1, 4);
+        }
 
         var rodape = new StatusStrip();
         rodape.Items.Add(lblStatus);
@@ -127,7 +143,16 @@ internal sealed partial class FrmPrincipal : Form
     {
         btnGravar.Click += async (_, _) => await AlternarGravacaoAsync();
         menuGravar.Click += async (_, _) => await AlternarGravacaoAsync();
-        relogio.Tick += (_, _) => lblTempo.Text = cronometro.Elapsed.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture);
+        relogio.Tick += (_, _) =>
+        {
+            lblTempo.Text = cronometro.Elapsed.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture);
+            if (gravacao.GravandoVideo)
+            {
+                lblVideo.Text = $"● gravando vídeo · trecho atual {Megabytes(gravadorVideo.BytesTrechoAtual)}";
+            }
+        };
+        btnVideo.Click += async (_, _) => await AlternarVideoAsync();
+        cmbJanela.DropDown += (_, _) => CarregarJanelas(); // janela aberta depois aparece na hora
         atualizacao.Tick += async (_, _) => await painel.RecarregarAsync(); // reuniões vindas de outra máquina pelo sync
         painel.Atualizada += (_, _) => AtualizarStatus();
         cmbMicrofone.DropDown += (_, _) => CarregarMicrofones(); // fone conectado com o app aberto aparece na hora
@@ -135,6 +160,7 @@ internal sealed partial class FrmPrincipal : Form
 
         gravador.NiveisAlterados += AoMudarNiveis;
         gravador.ParadaAutomatica += AoPararAutomaticamente;
+        gravadorVideo.ParadaAutomatica += AoPararVideoAutomaticamente;
         fila.ReuniaoAtualizada += AoAtualizarReuniao;
     }
 
@@ -143,6 +169,7 @@ internal sealed partial class FrmPrincipal : Form
     {
         gravador.NiveisAlterados -= AoMudarNiveis;
         gravador.ParadaAutomatica -= AoPararAutomaticamente;
+        gravadorVideo.ParadaAutomatica -= AoPararVideoAutomaticamente;
         fila.ReuniaoAtualizada -= AoAtualizarReuniao;
     }
 
@@ -155,6 +182,7 @@ internal sealed partial class FrmPrincipal : Form
         }
 
         CarregarMicrofones();
+        CarregarJanelas();
         try
         {
             // Gravar só depois da recuperação: ela repara reuniões em "Gravando" e não pode tocar na nova
@@ -279,6 +307,7 @@ internal sealed partial class FrmPrincipal : Form
         btnGravar.Text = sim ? "■ Parar" : "● Gravar";
         menuGravar.Text = sim ? "Parar gravação" : "Gravar";
         bandeja.Text = sim ? "Nexus Meet: gravando" : Ui.Titulo;
+        MostrarVideo();
         if (!sim)
         {
             barMic.Value = barSistema.Value = 0;
@@ -299,6 +328,97 @@ internal sealed partial class FrmPrincipal : Form
             await AlternarGravacaoAsync();
         }
     });
+
+    // ---------- Vídeo (Fase 4, RN26) ----------
+
+    /// <summary>Liga ou desliga o vídeo. Nada aqui interrompe o áudio: o pior caso é ficar sem vídeo.</summary>
+    private async Task AlternarVideoAsync()
+    {
+        if (ocupadoVideo || ocupado || !Gravando)
+        {
+            return;
+        }
+
+        ocupadoVideo = true;
+        btnVideo.Enabled = false;
+        try
+        {
+            if (gravacao.GravandoVideo)
+            {
+                var trechos = await gravacao.PararVideoAsync(CancellationToken.None);
+                lblVideo.Text = $"Vídeo salvo: {trechos.Count} trecho(s), {Megabytes(trechos.Sum(t => t.Bytes))}. Pode ligar de novo.";
+            }
+            else if (cmbJanela.SelectedItem is not JanelaCaptura janela)
+            {
+                Ui.Avisar(this, "Escolha a janela da chamada (Teams, Meet, Zoom...).", MessageBoxIcon.Information);
+                cmbJanela.Focus();
+            }
+            else
+            {
+                await gravacao.IniciarVideoAsync(janela, CancellationToken.None);
+            }
+        }
+        catch (RegraNegocioException ex)
+        {
+            Ui.Avisar(this, ex.Message, MessageBoxIcon.Information);
+        }
+        catch (InvalidOperationException ex)
+        {
+            LogFalha(log, "ligar o vídeo", ex.GetType().Name);
+            Ui.Avisar(this, ex.Message + " O áudio continua gravando.", MessageBoxIcon.Information); // mensagens do gravador são para o usuário
+            CarregarJanelas();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            LogFalha(log, "gravar vídeo", ex.GetType().Name);
+            Ui.Avisar(this, "Não foi possível gravar o vídeo. O áudio continua gravando.", MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            ocupadoVideo = false;
+            MostrarVideo();
+        }
+    }
+
+    private void MostrarVideo()
+    {
+        var gravandoVideo = gravacao.GravandoVideo;
+        btnVideo.Enabled = Gravando && !ocupadoVideo;
+        btnVideo.Text = gravandoVideo ? "■ Parar vídeo" : "▶ Gravar vídeo";
+        cmbJanela.Enabled = !gravandoVideo;
+        if (!Gravando)
+        {
+            lblVideo.Text = "Liga durante a gravação; fica só nesta máquina.";
+        }
+    }
+
+    private void AoPararVideoAutomaticamente(object? sender, string motivo) => NaUiAssincrono(async () =>
+    {
+        if (gravacao.GravandoVideo)
+        {
+            await gravacao.PararVideoAsync(CancellationToken.None); // registra os trechos que já foram gravados
+        }
+
+        Notificar("Vídeo parado", motivo);
+        lblVideo.Text = motivo;
+        MostrarVideo();
+    });
+
+    private void CarregarJanelas()
+    {
+        if (!gravacao.VideoDisponivel)
+        {
+            return;
+        }
+
+        var anterior = cmbJanela.SelectedItem as JanelaCaptura;
+        var janelas = gravacao.ListarJanelas();
+        cmbJanela.Items.Clear();
+        cmbJanela.Items.AddRange([.. janelas]);
+        cmbJanela.SelectedItem = janelas.FirstOrDefault(j => j.Handle == anterior?.Handle);
+    }
+
+    private static string Megabytes(long bytes) => (bytes / 1024.0 / 1024.0).ToString("N1", CultureInfo.CurrentCulture) + " MB";
 
     // ---------- Microfone ----------
 

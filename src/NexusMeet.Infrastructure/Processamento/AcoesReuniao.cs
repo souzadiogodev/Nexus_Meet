@@ -1,11 +1,12 @@
 using NexusMeet.Core.Abstractions;
 using NexusMeet.Core.Models;
 using NexusMeet.Core.Regras;
+using NexusMeet.Infrastructure.Video;
 
 namespace NexusMeet.Infrastructure.Processamento;
 
 /// <summary>Ações do usuário sobre uma reunião já gravada (UC05 reprocessar, RN22 excluir).</summary>
-public sealed class AcoesReuniao(IRepositorioReunioes repositorio, FilaProcessamento fila)
+public sealed class AcoesReuniao(IRepositorioReunioes repositorio, FilaProcessamento fila, ArquivosVideo? videos = null)
 {
     /// <summary>Reunião em gravação ou transcrição não é alterada pela tela (não sobrescreve o trabalho da fila).</summary>
     public static bool Livre(Reuniao reuniao) =>
@@ -33,5 +34,6 @@ public sealed class AcoesReuniao(IRepositorioReunioes repositorio, FilaProcessam
         }
 
         await repositorio.ExcluirAsync(reuniao, ct);
+        videos?.ApagarDa(reuniao); // RN22 e RN26: os vídeos locais vão junto
     }
 }

@@ -4,6 +4,7 @@ using NexusMeet.Core.Abstractions;
 using NexusMeet.Core.Models;
 using NexusMeet.Infrastructure.Comum;
 using NexusMeet.Infrastructure.Configuracao;
+using NexusMeet.Infrastructure.Video;
 
 namespace NexusMeet.Infrastructure.Processamento;
 
@@ -15,13 +16,26 @@ public sealed partial class ServicoRetencao(
     IRepositorioReunioes repositorio,
     IOptions<OpcoesNexusMeet> opcoes,
     TimeProvider relogio,
-    ILogger<ServicoRetencao> log)
+    ILogger<ServicoRetencao> log,
+    ArquivosVideo? videos = null)
 {
     private readonly OpcoesRetencao config = opcoes.Value.Retencao;
 
-    /// <summary>Retorna quantos áudios foram apagados. 0 em <c>ApagarAudioAposDias</c> desliga a retenção.</summary>
+    /// <summary>
+    /// Retorna quantos áudios foram apagados. 0 em <c>ApagarAudioAposDias</c> desliga a retenção do áudio.
+    /// Aproveita para aplicar a retenção dos vídeos locais (RN26), que tem regras próprias.
+    /// </summary>
     public async Task<int> ApagarAudiosAntigosAsync(CancellationToken ct)
     {
+        try
+        {
+            videos?.AplicarRetencao();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            LogFalhaVideo(log, ex.GetType().Name);
+        }
+
         if (config.ApagarAudioAposDias <= 0)
         {
             return 0;
@@ -60,6 +74,9 @@ public sealed partial class ServicoRetencao(
 
         return apagados;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Retenção de vídeo falhou ({Tipo})")]
+    private static partial void LogFalhaVideo(ILogger logger, string tipo);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Retenção: {Quantidade} áudios com mais de {Dias} dias apagados")]
     private static partial void LogApagados(ILogger logger, int quantidade, int dias);

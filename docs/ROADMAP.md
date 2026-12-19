@@ -65,10 +65,12 @@ Tarefas:
 - [x] Protótipo em `tools/ValidacaoVideo`: captura da janela, liga/desliga em trechos, mede tamanho, CPU e buracos no microfone
 - [ ] Rodar o protótipo por 10 min numa chamada de verdade (Teams/Meet) e com a janela mudando de tamanho
 - [ ] Escolher codec e fps padrão pelos números medidos (primeiro teste: H.264; o HEVC do notebook ignorou a taxa e gerou ~3x mais)
-- [ ] Botão Vídeo (iniciar/parar) na tela principal, habilitado só durante a gravação, com escolha da janela
-- [ ] Trechos no `meta.json` (arquivo, início, fim), sem o caminho absoluto da máquina
-- [ ] Retenção por dias e por limite em GB
-- [ ] Teste: falha no vídeo não interrompe nem corrompe o áudio
+- [x] Projeto `NexusMeet.Video` (`GravadorVideoWindows`) e regras no Infrastructure (`ArquivosVideo`, `RegrasVideo`)
+- [x] Escolha da janela e botão "Gravar vídeo" na tela principal, habilitado só durante a gravação; tamanho do trecho na tela
+- [x] Trechos num `trechos.json` ao lado dos vídeos, **fora** do `meta.json` (o meta é sincronizado e o vídeo não)
+- [x] Retenção por dias e por limite em GB; exclusão e descarte (RN08, RN22) apagam os vídeos
+- [x] Testes: falha no vídeo não interrompe o áudio; vídeo só liga durante a gravação (RN26)
+- [ ] Teste de ponta a ponta no app, numa chamada real
 
 ## Riscos conhecidos
 | Risco | Mitigação |
