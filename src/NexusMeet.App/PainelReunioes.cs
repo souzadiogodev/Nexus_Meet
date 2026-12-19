@@ -22,6 +22,7 @@ internal sealed partial class PainelReunioes : UserControl
     private readonly ILogger<PainelReunioes> log;
     private readonly ListView lista = new() { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, MultiSelect = false, HideSelection = false };
     private bool recarregando;
+    private bool recarregarDeNovo;
 
     public PainelReunioes(IRepositorioReunioes repositorio, AcoesReuniao acoes, ServicoAta ata, EditorFalantes editorFalantes,
         ILeitorTranscricao leitor, CadastroVozesOpcional cadastroVozes, ArquivosVideo videos, ILogger<PainelReunioes> log)
@@ -94,10 +95,13 @@ internal sealed partial class PainelReunioes : UserControl
     {
         if (recarregando)
         {
+            // Pedido no meio de outro recarregamento: o que está em curso pode ter lido o disco antes da mudança
+            recarregarDeNovo = true;
             return;
         }
 
         recarregando = true;
+        recarregarDeNovo = false;
         try
         {
             var reunioes = await repositorio.ListarAsync(null, CancellationToken.None);
@@ -127,6 +131,11 @@ internal sealed partial class PainelReunioes : UserControl
         finally
         {
             recarregando = false;
+        }
+
+        if (recarregarDeNovo)
+        {
+            await RecarregarAsync();
         }
     }
 

@@ -7,7 +7,7 @@
 |---|---|
 | [REQUISITOS.md](REQUISITOS.md) | Escopo, atores, requisitos funcionais e não funcionais, rastreabilidade |
 | [CASOS-DE-USO.md](CASOS-DE-USO.md) | Diagrama e especificação dos casos de uso UC01–UC10 |
-| [REGRAS-DE-NEGOCIO.md](REGRAS-DE-NEGOCIO.md) | Regras RN01–RN22 |
+| [REGRAS-DE-NEGOCIO.md](REGRAS-DE-NEGOCIO.md) | Regras RN01–RN27 |
 | [FLUXOGRAMAS.md](FLUXOGRAMAS.md) | Gravação, processamento, recuperação, multi-máquina e LGPD |
 | [GLOSSARIO.md](GLOSSARIO.md) | Termos do domínio |
 

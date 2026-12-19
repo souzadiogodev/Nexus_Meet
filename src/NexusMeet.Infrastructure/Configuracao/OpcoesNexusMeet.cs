@@ -47,6 +47,15 @@ public sealed class OpcoesAudio
     /// <summary>Encerra sozinho depois disso (gravação esquecida). WAV tem limite de 4 GB ≈ 17 h.</summary>
     public int MaxHorasGravacao { get; set; } = 8;
 
+    /// <summary>RN27: avisa quando os dois canais ficam em silêncio por esse tempo (0 desliga).</summary>
+    public int MinutosSilencioAviso { get; set; } = 10;
+
+    /// <summary>RN27: para e salva a gravação depois desse tempo de silêncio (0 desliga). O áudio fica salvo.</summary>
+    public int MinutosSilencioParar { get; set; } = 30;
+
+    /// <summary>RN27: lembra que está gravando a partir dessa duração e depois a cada hora (0 desliga).</summary>
+    public int HorasLembreteGravacao { get; set; } = 2;
+
     /// <summary>Encerra sozinho se o disco ficar com menos que isso livre.</summary>
     public int MinimoEspacoLivreMb { get; set; } = 500;
 

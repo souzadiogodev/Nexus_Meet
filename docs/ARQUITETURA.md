@@ -39,6 +39,7 @@ NexusMeet.sln
 │  │  ├─ Exportacao/JsonExportador.cs
 │  │  ├─ Persistencia/RepositorioEmPastas.cs, LeitorTranscricaoJson.cs
 │  │  ├─ Gravacao/ServicoGravacao.cs        (UC01/UC02: RN02, RN08; liga/desliga o vídeo, RN26)
+│  │  ├─ Gravacao/MonitorGravacao.cs        (RN27: aviso de silêncio, parada por silêncio, lembrete)
 │  │  ├─ Video/ArquivosVideo.cs, RegrasVideo.cs  (pasta local, trechos.json, retenção do vídeo)
 │  │  ├─ Processamento/FilaProcessamento.cs  (BackgroundService)
 │  │  ├─ Processamento/ProcessadorReuniao.cs, AcoesReuniao.cs, EditorFalantes.cs
@@ -113,7 +114,7 @@ A tela não tem regra de negócio: ela chama serviços da Infrastructure (`Servi
 | Modelo Whisper (0,5–2 GB) | Carregado sob demanda e liberado quando a fila fica vazia |
 | Temporários com áudio | Em `%TEMP%\NexusMeet`, apagados após cada canal e na inicialização |
 | Buffers de captura | Limitados a 30 s por dispositivo; sem alocação a cada pacote de áudio |
-| Gravação esquecida | Para sozinha após `MaxHorasGravacao` (padrão 8 h; limite do WAV ≈ 17 h) |
+| Gravação esquecida | RN27: ícone vermelho e tempo no título; o X pergunta e para a gravação; aviso com 10 min de silêncio, parada com 30 min; lembrete a partir de 2 h. Último recurso: para sozinha após `MaxHorasGravacao` (padrão 8 h; limite do WAV ≈ 17 h) |
 | Disco cheio | Para sozinha abaixo de `MinimoEspacoLivreMb` (padrão 500 MB) |
 | Falha em uma reunião | Vira tentativa registrada (RN13); a fila continua com as outras |
 | Falha num assinante de evento (tela) | Cada assinante é chamado isolado; não derruba a gravação nem a fila |
@@ -195,6 +196,9 @@ A tela não tem regra de negócio: ela chama serviços da Infrastructure (`Servi
       "DispositivoMicrofone": null,
       "GravarSistema": true,
       "MaxHorasGravacao": 8,
+      "MinutosSilencioAviso": 10,
+      "MinutosSilencioParar": 30,
+      "HorasLembreteGravacao": 2,
       "MinimoEspacoLivreMb": 500,
       "ComprimirAposTranscrever": false,
       "KbpsOpus": 32

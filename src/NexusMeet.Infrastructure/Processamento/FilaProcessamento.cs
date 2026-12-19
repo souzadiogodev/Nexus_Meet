@@ -32,6 +32,12 @@ public sealed partial class FilaProcessamento(
     /// <summary>Indica se há reunião sendo processada agora.</summary>
     public bool Ocupada => ocupada;
 
+    /// <summary>
+    /// Reuniões que esta fila ainda vai processar (mesmo critério do ciclo), lidas do disco agora.
+    /// A tela usa ao fechar o app (RN27), sem depender da lista exibida, que pode estar atrasada.
+    /// </summary>
+    public async Task<int> ContarPendentesAsync(CancellationToken ct) => (await processador.ListarPendentesAsync(ct)).Count;
+
     private volatile bool ocupada;
 
     private readonly TaskCompletionSource recuperacao = new(TaskCreationOptions.RunContinuationsAsynchronously);

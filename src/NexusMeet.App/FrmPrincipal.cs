@@ -48,9 +48,18 @@ internal sealed partial class FrmPrincipal : Form
     private readonly Label lblVideo = new() { AutoSize = true, Margin = new Padding(8, 8, 0, 0), Text = "Liga durante a gravação; fica só nesta máquina." };
     private bool ocupadoVideo;     // evita cliques duplos durante ligar/desligar o vídeo
 
+    // RN27: faixa de aviso (silêncio, gravação longa) e ícone vermelho enquanto grava
+    private readonly FlowLayoutPanel pnlAviso = new() { Dock = DockStyle.Top, AutoSize = true, WrapContents = false, Visible = false, BackColor = Color.FromArgb(255, 244, 206), Padding = new Padding(12, 6, 12, 6) };
+    private readonly Label lblAviso = new() { AutoSize = true, Margin = new Padding(0, 8, 12, 0), Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
+    private readonly Button btnAvisoParar = new() { AutoSize = true, Height = 30, Text = "■ Parar gravação" };
+    private readonly Button btnAvisoOcultar = new() { AutoSize = true, Height = 30, Text = "Continuar gravando" };
+    private readonly Icon iconeGravando = Atencao.CriarIconeGravando();
+
     private Stopwatch cronometro = new();
     private bool ocupado;          // evita cliques duplos durante Iniciar/Parar
-    private bool saindo;
+    private bool saindo;           // saída confirmada: o próximo Close fecha de verdade
+    private bool confirmandoSaida; // evita duas perguntas de saída ao mesmo tempo
+    private bool tentouPararAoSair;
     private bool carregandoMicrofones; // repovoar a lista não conta como escolha do usuário
 
     public FrmPrincipal(ServicoGravacao gravacao, IRepositorioReunioes repositorio, IGravador gravador, IGravadorVideo gravadorVideo, FilaProcessamento fila,
@@ -117,6 +126,9 @@ internal sealed partial class FrmPrincipal : Form
             formulario.Controls.Add(video, 1, 4);
         }
 
+        pnlAviso.Controls.AddRange([lblAviso, btnAvisoParar, btnAvisoOcultar]);
+        btnAvisoOcultar.Margin = new Padding(8, 3, 0, 0);
+
         var rodape = new StatusStrip();
         rodape.Items.Add(lblStatus);
         var linkVozes = new ToolStripStatusLabel("Vozes cadastradas") { IsLink = true };
@@ -125,6 +137,7 @@ internal sealed partial class FrmPrincipal : Form
 
         Controls.Add(painel);
         Controls.Add(formulario);
+        Controls.Add(pnlAviso); // adicionado por último entre os Dock.Top: fica no topo
         Controls.Add(rodape);
 
         var menuBandeja = new ContextMenuStrip();
@@ -135,6 +148,7 @@ internal sealed partial class FrmPrincipal : Form
         menuBandeja.Items.Add("Sair", null, (_, _) => Sair());
         bandeja.ContextMenuStrip = menuBandeja;
         bandeja.DoubleClick += (_, _) => Restaurar();
+        bandeja.BalloonTipClicked += (_, _) => Restaurar(); // "clique aqui para parar"
     }
 
     private static Label Rotulo(string texto) => new() { Text = texto, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 6, 8, 0) };
@@ -146,6 +160,7 @@ internal sealed partial class FrmPrincipal : Form
         relogio.Tick += (_, _) =>
         {
             lblTempo.Text = cronometro.Elapsed.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture);
+            MostrarTempoNoTitulo();
             if (gravacao.GravandoVideo)
             {
                 lblVideo.Text = $"● gravando vídeo · trecho atual {Megabytes(gravadorVideo.BytesTrechoAtual)}";
@@ -157,10 +172,13 @@ internal sealed partial class FrmPrincipal : Form
         painel.Atualizada += (_, _) => AtualizarStatus();
         cmbMicrofone.DropDown += (_, _) => CarregarMicrofones(); // fone conectado com o app aberto aparece na hora
         cmbMicrofone.SelectedIndexChanged += (_, _) => AoEscolherMicrofone();
+        btnAvisoParar.Click += async (_, _) => await AlternarGravacaoAsync();
+        btnAvisoOcultar.Click += (_, _) => pnlAviso.Visible = false;
 
         gravador.NiveisAlterados += AoMudarNiveis;
         gravador.ParadaAutomatica += AoPararAutomaticamente;
         gravadorVideo.ParadaAutomatica += AoPararVideoAutomaticamente;
+        gravacao.Aviso += AoAvisoGravacao;
         fila.ReuniaoAtualizada += AoAtualizarReuniao;
     }
 
@@ -170,6 +188,7 @@ internal sealed partial class FrmPrincipal : Form
         gravador.NiveisAlterados -= AoMudarNiveis;
         gravador.ParadaAutomatica -= AoPararAutomaticamente;
         gravadorVideo.ParadaAutomatica -= AoPararVideoAutomaticamente;
+        gravacao.Aviso -= AoAvisoGravacao;
         fila.ReuniaoAtualizada -= AoAtualizarReuniao;
     }
 
@@ -306,13 +325,77 @@ internal sealed partial class FrmPrincipal : Form
         cmbCliente.Enabled = txtTitulo.Enabled = chkConsentimento.Enabled = cmbMicrofone.Enabled = !sim;
         btnGravar.Text = sim ? "■ Parar" : "● Gravar";
         menuGravar.Text = sim ? "Parar gravação" : "Gravar";
-        bandeja.Text = sim ? "Nexus Meet: gravando" : Ui.Titulo;
+        // RN27: dá para ver que está gravando mesmo com a janela escondida (ícone vermelho, título, dica da bandeja)
+        bandeja.Icon = Icon = sim ? iconeGravando : SystemIcons.Application;
+        MostrarTempoNoTitulo();
         MostrarVideo();
         if (!sim)
         {
             barMic.Value = barSistema.Value = 0;
+            pnlAviso.Visible = false;
         }
     }
+
+    /// <summary>"● Gravando 01:23:45 · Cliente – Título" no título da janela (barra de tarefas) e na dica da bandeja.</summary>
+    private void MostrarTempoNoTitulo()
+    {
+        if (gravacao.EmAndamento is not { } reuniao)
+        {
+            Text = Ui.Titulo;
+            bandeja.Text = Ui.Titulo;
+            return;
+        }
+
+        var tempo = gravacao.Duracao.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture);
+        var texto = $"● Gravando {tempo} · {reuniao.Cliente} – {reuniao.Titulo}";
+        if (Text != texto + " — " + Ui.Titulo)
+        {
+            Text = texto + " — " + Ui.Titulo;
+            bandeja.Text = texto.Length <= 127 ? texto : texto[..126] + "…"; // limite do Windows para a dica
+        }
+    }
+
+    private string NomeReuniaoAtual() => gravacao.EmAndamento is { } r ? $"{r.Cliente} – {r.Titulo}" : "";
+
+    private static string Duracao(TimeSpan tempo) => tempo.TotalHours >= 1
+        ? $"{(int)tempo.TotalHours} h {tempo.Minutes:00} min"
+        : $"{Math.Max(1, (int)tempo.TotalMinutes)} min";
+
+    private void MostrarAviso(string texto)
+    {
+        lblAviso.Text = texto;
+        pnlAviso.Visible = true;
+        Atencao.Piscar(this);
+    }
+
+    /// <summary>RN27: silêncio prolongado, parada por silêncio e lembrete de gravação longa.</summary>
+    private void AoAvisoGravacao(object? sender, AvisoGravacaoEventArgs e) => NaUiAssincrono(async () =>
+    {
+        if (!Gravando)
+        {
+            return;
+        }
+
+        switch (e.Tipo)
+        {
+            case AvisoGravacao.Silencio:
+                MostrarAviso($"Ninguém fala há {Duracao(e.Silencio)}. A reunião acabou?");
+                Notificar($"Silêncio há {Duracao(e.Silencio)}", $"{NomeReuniaoAtual()} continua gravando. Se a reunião acabou, clique aqui para parar.");
+                break;
+            case AvisoGravacao.SilencioTerminou:
+                pnlAviso.Visible = false;
+                break;
+            case AvisoGravacao.Lembrete:
+                MostrarAviso($"Gravando há {Duracao(e.Duracao)}. A reunião ainda está acontecendo?");
+                Notificar($"Gravando há {Duracao(e.Duracao)}", $"{NomeReuniaoAtual()}. Se a reunião acabou, clique aqui para parar.");
+                break;
+            case AvisoGravacao.PararPorSilencio when !ocupado:
+                var nome = NomeReuniaoAtual();
+                await AlternarGravacaoAsync();
+                Notificar("Gravação parada por silêncio", $"{nome}: {Duracao(e.Silencio)} sem som. O áudio foi salvo e vai ser transcrito.");
+                break;
+        }
+    });
 
     private void AoMudarNiveis(object? sender, NiveisAudio n) => Ui.NaUi(this, () =>
     {
@@ -527,42 +610,189 @@ internal sealed partial class FrmPrincipal : Form
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
-        if (WindowState == FormWindowState.Minimized)
+        if (WindowState == FormWindowState.Minimized && Visible)
         {
             Hide(); // continua gravando/transcrevendo na bandeja
+            if (Gravando)
+            {
+                Notificar("A gravação continua", $"{NomeReuniaoAtual()} segue gravando em segundo plano (ícone vermelho perto do relógio).");
+            }
         }
     }
 
+    /// <summary>
+    /// RN27: o X fecha o app de verdade. Com gravação em andamento, pergunta antes e, ao fechar, para e salva.
+    /// Com transcrição na fila, oferece deixar rodando em segundo plano (ela só roda com o app aberto).
+    /// Desligamento do Windows não pergunta: para e salva a gravação.
+    /// </summary>
     protected override async void OnFormClosing(FormClosingEventArgs e)
     {
         base.OnFormClosing(e);
-        if (!saindo && e.CloseReason == CloseReason.UserClosing)
+        // None = WM_CLOSE vindo de outro programa (ex.: "fechar janela" de um utilitário): pergunta igual ao X
+        if (!saindo && e.CloseReason is CloseReason.UserClosing or CloseReason.None)
         {
-            e.Cancel = true; // o X só esconde; sair pelo menu da bandeja
-            Hide();
-            Notificar("Nexus Meet continua aberto", "Para sair, use o ícone perto do relógio.");
-            return;
-        }
-
-        if (Gravando)
-        {
-            // Finaliza o WAV antes de sair (RN07); depois fecha de verdade
             e.Cancel = true;
-            await AlternarGravacaoAsync();
-            Close();
-        }
-    }
-
-    private void Sair()
-    {
-        if (Gravando && MessageBox.Show(this, "Há uma gravação em andamento. Parar e sair?", Ui.Titulo,
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
-        {
+            await ConfirmarSaidaAsync();
             return;
         }
 
         saindo = true;
-        Close();
+        if ((Gravando || ocupado) && !tentouPararAoSair)
+        {
+            tentouPararAoSair = true; // se parar falhar, fecha mesmo assim: o WAV é reparado na próxima abertura (RN17)
+            // Finaliza o WAV antes de sair (RN07); depois fecha de verdade
+            e.Cancel = true;
+            await PararParaSairAsync();
+            Close();
+        }
+    }
+
+    private async void Sair() => await ConfirmarSaidaAsync();
+
+    private async Task ConfirmarSaidaAsync()
+    {
+        if (confirmandoSaida)
+        {
+            return;
+        }
+
+        confirmandoSaida = true;
+        try
+        {
+            Restaurar();
+            if (Gravando)
+            {
+                var escolha = PerguntarGravacao();
+                if (escolha == EscolhaSaida.Cancelar)
+                {
+                    return;
+                }
+
+                await PararParaSairAsync();
+                if (escolha == EscolhaSaida.SegundoPlano)
+                {
+                    EsconderTranscrevendo();
+                    return;
+                }
+            }
+            else if (await AguardandoTranscricaoAsync() is var aguardando && (fila.Ocupada || aguardando > 0))
+            {
+                var escolha = PerguntarTranscricao(fila.Ocupada, aguardando);
+                if (escolha == EscolhaSaida.Cancelar)
+                {
+                    return;
+                }
+
+                if (escolha == EscolhaSaida.SegundoPlano)
+                {
+                    EsconderTranscrevendo();
+                    return;
+                }
+            }
+
+            saindo = true;
+            Close();
+        }
+        finally
+        {
+            confirmandoSaida = false;
+        }
+    }
+
+    private enum EscolhaSaida
+    {
+        Cancelar,
+        SegundoPlano,
+        Fechar,
+    }
+
+    private EscolhaSaida PerguntarGravacao()
+    {
+        var segundoPlano = new TaskDialogButton("Parar e transcrever em segundo plano");
+        var fechar = new TaskDialogButton("Parar e fechar o Nexus Meet");
+        var continuar = new TaskDialogButton("Continuar gravando");
+        var pagina = new TaskDialogPage
+        {
+            Caption = Ui.Titulo,
+            Heading = "Há uma reunião sendo gravada",
+            Text = $"{NomeReuniaoAtual()}\nGravando há {Duracao(gravacao.Duracao)}.\n\nAo parar, o áudio é salvo.",
+            Footnote = "A transcrição só roda com o Nexus Meet aberto. Se fechar, ela começa na próxima vez que você abrir o app.",
+            Icon = TaskDialogIcon.Warning,
+            Buttons = { segundoPlano, fechar, continuar },
+            DefaultButton = segundoPlano,
+            AllowCancel = true, // Esc = continuar gravando
+        };
+
+        var resposta = TaskDialog.ShowDialog(this, pagina);
+        return resposta == segundoPlano ? EscolhaSaida.SegundoPlano
+            : resposta == fechar ? EscolhaSaida.Fechar
+            : EscolhaSaida.Cancelar;
+    }
+
+    /// <summary>Reuniões esperando transcrição, lidas do disco (a lista da tela pode estar atrasada).</summary>
+    private async Task<int> AguardandoTranscricaoAsync()
+    {
+        try
+        {
+            return await fila.ContarPendentesAsync(CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            LogFalha(log, "contar a fila", ex.GetType().Name);
+            return painel.NaFila;
+        }
+    }
+
+    private EscolhaSaida PerguntarTranscricao(bool transcrevendo, int aguardando)
+    {
+        var situacao = (transcrevendo, aguardando) switch
+        {
+            (true, 0) => "Uma reunião está sendo transcrita agora.",
+            (true, 1) => "Uma reunião está sendo transcrita agora e outra está esperando.",
+            (true, _) => $"Uma reunião está sendo transcrita agora e outras {aguardando} estão esperando.",
+            (false, 1) => "Uma reunião está esperando para ser transcrita.",
+            _ => $"{aguardando} reuniões estão esperando para ser transcritas.",
+        };
+        var consequencia = transcrevendo
+            ? "Se fechar agora, a que está sendo transcrita recomeça do zero na próxima vez que você abrir o app."
+            : "Se fechar agora, elas são transcritas na próxima vez que você abrir o app.";
+        var segundoPlano = new TaskDialogButton("Continuar em segundo plano");
+        var fechar = new TaskDialogButton("Fechar mesmo assim");
+        var pagina = new TaskDialogPage
+        {
+            Caption = Ui.Titulo,
+            Heading = "Ainda há transcrição para fazer",
+            Text = $"{situacao}\n\nA transcrição só roda com o Nexus Meet aberto. {consequencia}",
+            Icon = TaskDialogIcon.Information,
+            Buttons = { segundoPlano, fechar, TaskDialogButton.Cancel },
+            DefaultButton = segundoPlano,
+            AllowCancel = true,
+        };
+
+        var resposta = TaskDialog.ShowDialog(this, pagina);
+        return resposta == segundoPlano ? EscolhaSaida.SegundoPlano
+            : resposta == fechar ? EscolhaSaida.Fechar
+            : EscolhaSaida.Cancelar;
+    }
+
+    private void EsconderTranscrevendo()
+    {
+        Hide();
+        Notificar("Transcrevendo em segundo plano", "O Nexus Meet continua perto do relógio. Para sair, use o menu do ícone.");
+    }
+
+    /// <summary>Para e salva a gravação; se um Parar já estiver em curso, espera ele terminar.</summary>
+    private async Task PararParaSairAsync()
+    {
+        while (ocupado)
+        {
+            await Task.Delay(100);
+        }
+
+        if (Gravando)
+        {
+            await AlternarGravacaoAsync();
+        }
     }
 
     private void Restaurar()
@@ -596,6 +826,7 @@ internal sealed partial class FrmPrincipal : Form
             atualizacao.Dispose();
             bandeja.Visible = false;
             bandeja.Dispose();
+            iconeGravando.Dispose();
         }
 
         base.Dispose(disposing);

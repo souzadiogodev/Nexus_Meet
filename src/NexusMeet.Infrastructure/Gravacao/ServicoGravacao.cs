@@ -1,7 +1,9 @@
 using System.Diagnostics;
+using Microsoft.Extensions.Options;
 using NexusMeet.Core.Abstractions;
 using NexusMeet.Core.Models;
 using NexusMeet.Core.Regras;
+using NexusMeet.Infrastructure.Configuracao;
 using NexusMeet.Infrastructure.Processamento;
 using NexusMeet.Infrastructure.Video;
 
@@ -12,6 +14,16 @@ public enum ResultadoParada
 {
     Salva,
     DescartadaCurta,
+}
+
+/// <summary>Um aviso da gravação em andamento, com o silêncio e a duração no momento (RN27).</summary>
+public sealed class AvisoGravacaoEventArgs(AvisoGravacao tipo, TimeSpan silencio, TimeSpan duracao) : EventArgs
+{
+    public AvisoGravacao Tipo { get; } = tipo;
+
+    public TimeSpan Silencio { get; } = silencio;
+
+    public TimeSpan Duracao { get; } = duracao;
 }
 
 /// <summary>
@@ -27,7 +39,8 @@ public sealed class ServicoGravacao(
     IGravador gravador,
     FilaProcessamento fila,
     IGravadorVideo? gravadorVideo = null,
-    ArquivosVideo? arquivosVideo = null)
+    ArquivosVideo? arquivosVideo = null,
+    IOptions<OpcoesNexusMeet>? opcoes = null)
 {
     public const string NomeAudio = "audio.wav";
 
@@ -36,8 +49,24 @@ public sealed class ServicoGravacao(
 
     private readonly Stopwatch tempoAudio = new();
 
+    /// <summary>Sem configuração (testes antigos), os avisos ficam desligados.</summary>
+    private readonly ConfigAvisosGravacao configAvisos = opcoes is null
+        ? new ConfigAvisosGravacao(TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero)
+        : ConfigAvisosGravacao.De(opcoes.Value.Audio);
+
+    private MonitorGravacao? monitor;
+
+    /// <summary>
+    /// RN27: silêncio prolongado, fim do silêncio, parada por silêncio ou lembrete de duração.
+    /// Dispara na thread de gravação; a tela repassa para a thread de UI.
+    /// </summary>
+    public event EventHandler<AvisoGravacaoEventArgs>? Aviso;
+
     /// <summary>Reunião sendo gravada agora (nulo se nenhuma).</summary>
     public Reuniao? EmAndamento { get; private set; }
+
+    /// <summary>Duração da gravação em andamento (zero se nenhuma).</summary>
+    public TimeSpan Duracao => EmAndamento is null ? TimeSpan.Zero : tempoAudio.Elapsed;
 
     /// <summary>O recurso de vídeo existe nesta máquina e está ligado no appsettings.json.</summary>
     public bool VideoDisponivel => gravadorVideo is { Suportado: true } && arquivosVideo is { Ativo: true };
@@ -82,7 +111,24 @@ public sealed class ServicoGravacao(
 
         tempoAudio.Restart();
         EmAndamento = reuniao;
+        monitor = new MonitorGravacao(configAvisos);
+        gravador.NiveisAlterados += AoMudarNiveis;
         return reuniao;
+    }
+
+    /// <summary>Chamado na thread de gravação (a cada ~250 ms); só ela toca no <see cref="monitor"/>.</summary>
+    private void AoMudarNiveis(object? sender, NiveisAudio niveis)
+    {
+        if (monitor is not { } atual)
+        {
+            return;
+        }
+
+        var tipo = atual.Registrar(tempoAudio.Elapsed, niveis);
+        if (tipo != AvisoGravacao.Nenhum)
+        {
+            Aviso?.Invoke(this, new AvisoGravacaoEventArgs(tipo, atual.Silencio, tempoAudio.Elapsed));
+        }
     }
 
     /// <summary>
@@ -92,6 +138,8 @@ public sealed class ServicoGravacao(
     public async Task<ResultadoParada> PararAsync(CancellationToken ct)
     {
         var reuniao = EmAndamento ?? throw new InvalidOperationException("Nenhuma gravação em andamento.");
+        gravador.NiveisAlterados -= AoMudarNiveis;
+        monitor = null;
         try
         {
             await PararVideoSemFalharAsync(ct);
