@@ -42,7 +42,9 @@ Regra: cada fase precisa ser **usável sozinha** antes de ir para a próxima.
 - [x] `IResumidor` opcional via API do Claude (ata automática ao terminar; desligado por padrão)
 - [ ] Avaliar como produto NSI ou módulo de outros sistemas (conferir licenças dos modelos, ver STACK.md)
 
-## Fase 4: Vídeo da janela da chamada (ideia futura, não iniciada)
+## Fase 4: Vídeo da janela da chamada (na `main` desde 19/12/2026; falta teste numa chamada real)
+
+> Melhorias levantadas no uso real (retomar transcrição, progresso, trechos sumindo, suspensão...): [MELHORIAS-PENDENTES.md](MELHORIAS-PENDENTES.md).
 Gravar em vídeo só a janela da chamada (Teams, Meet, Zoom...), para uso próprio.
 
 Regras:

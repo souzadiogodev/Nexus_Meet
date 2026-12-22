@@ -25,6 +25,7 @@
 | [MULTI-MAQUINA.md](MULTI-MAQUINA.md) | Uso no PC e no notebook com pasta sincronizada |
 | [LGPD.md](LGPD.md) | Consentimento, retenção e privacidade |
 | [ROADMAP.md](ROADMAP.md) | Fases, checklist e riscos |
+| [MELHORIAS-PENDENTES.md](MELHORIAS-PENDENTES.md) | Melhorias levantadas no uso real, com proposta e prioridade |
 | [ORGANOGRAMAS.md](ORGANOGRAMAS.md) | Estrutura dos módulos e da documentação |
 
 ## Gerar o PDF
