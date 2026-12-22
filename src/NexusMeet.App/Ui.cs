@@ -5,6 +5,13 @@ internal static class Ui
 {
     public const string Titulo = "Nexus Meet";
 
+    /// <summary>Logo do app (nexusmeet.ico embutido); o mesmo arquivo é o ícone do executável.</summary>
+    public static Icon CriarIcone()
+    {
+        using var recurso = typeof(Ui).Assembly.GetManifestResourceStream("NexusMeet.App.nexusmeet.ico");
+        return recurso is null ? (Icon)SystemIcons.Application.Clone() : new Icon(recurso);
+    }
+
     public static void Avisar(IWin32Window? dono, string texto, MessageBoxIcon icone) =>
         MessageBox.Show(dono, texto, Titulo, MessageBoxButtons.OK, icone);
 

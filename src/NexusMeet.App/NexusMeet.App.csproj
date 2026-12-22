@@ -12,6 +12,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <!-- LibraryImport (piscar a barra de tarefas e liberar o ícone de gravação) -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationIcon>nexusmeet.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
@@ -21,6 +22,7 @@
 
   <ItemGroup>
     <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="nexusmeet.ico" LogicalName="NexusMeet.App.nexusmeet.ico" />
   </ItemGroup>
 
   <ItemGroup>

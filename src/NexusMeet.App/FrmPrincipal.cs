@@ -39,7 +39,8 @@ internal sealed partial class FrmPrincipal : Form
     private readonly ProgressBar barMic = new() { Width = 200, Height = 12, Maximum = 100 };
     private readonly ProgressBar barSistema = new() { Width = 200, Height = 12, Maximum = 100 };
     private readonly ToolStripStatusLabel lblStatus = new() { Spring = true, TextAlign = ContentAlignment.MiddleLeft, Text = "Recuperando pendências..." };
-    private readonly NotifyIcon bandeja = new() { Text = Ui.Titulo, Icon = SystemIcons.Application, Visible = true };
+    private readonly Icon iconeApp = Ui.CriarIcone();
+    private readonly NotifyIcon bandeja = new() { Text = Ui.Titulo, Visible = true };
     private readonly System.Windows.Forms.Timer relogio = new() { Interval = 500 };
     private readonly System.Windows.Forms.Timer atualizacao = new() { Interval = 30_000 };
     private readonly ToolStripMenuItem menuGravar = new("Gravar");
@@ -82,7 +83,7 @@ internal sealed partial class FrmPrincipal : Form
         MinimumSize = new Size(820, 520);
         Size = new Size(980, 640);
         StartPosition = FormStartPosition.CenterScreen;
-        Icon = SystemIcons.Application;
+        Icon = bandeja.Icon = iconeApp;
 
         MontarLayout();
         AssinarEventos();
@@ -326,7 +327,7 @@ internal sealed partial class FrmPrincipal : Form
         btnGravar.Text = sim ? "■ Parar" : "● Gravar";
         menuGravar.Text = sim ? "Parar gravação" : "Gravar";
         // RN27: dá para ver que está gravando mesmo com a janela escondida (ícone vermelho, título, dica da bandeja)
-        bandeja.Icon = Icon = sim ? iconeGravando : SystemIcons.Application;
+        bandeja.Icon = Icon = sim ? iconeGravando : iconeApp;
         MostrarTempoNoTitulo();
         MostrarVideo();
         if (!sim)
@@ -827,6 +828,7 @@ internal sealed partial class FrmPrincipal : Form
             bandeja.Visible = false;
             bandeja.Dispose();
             iconeGravando.Dispose();
+            iconeApp.Dispose();
         }
 
         base.Dispose(disposing);
