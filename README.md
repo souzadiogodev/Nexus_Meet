@@ -1,107 +1,135 @@
 # Nexus Meet
 
-Gravador e transcritor de reuniões **100% local** para Windows, da NSI (Nexus Software Intelligence).
+![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)
+![Windows x64](https://img.shields.io/badge/Windows-10%2F11%20x64-0078D4)
+![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green)
 
-Grava reuniões online e presenciais pelo notebook ou PC, transcreve com Whisper, identifica quem está falando e salva tudo em pastas por cliente. Os resumos, atas e perguntas sobre o histórico ficam com o Claude, que lê essas pastas.
+Aplicativo Windows que grava reuniões, transcreve em português com IA **rodando na própria máquina** e identifica quem está falando. O áudio nunca sai do computador.
 
-## Por que
+> **In English:** Windows desktop app (C#/.NET 10) that records meetings, transcribes them locally with Whisper and separates speakers. Audio never leaves the machine. Includes a read-only MCP server so Claude can search past meetings.
 
-- As ferramentas prontas limitam minutos (Otter: 300 min/mês no grátis) ou cobram por usuário.
-- O áudio dos clientes fica na máquina (LGPD).
-- Pode virar um produto da NSI ou um módulo de outros sistemas.
+## O problema
+
+Serviços de transcrição costumam limitar minutos ou cobrar por usuário, e exigem enviar a conversa para a nuvem. Para quem atende clientes, isso é um problema de custo e de LGPD. O Nexus Meet faz gravação e transcrição localmente e guarda tudo em pastas simples, organizadas por cliente.
+
+## O que ele faz
+
+- **Grava microfone e áudio do sistema** em canais separados e sincronizados, em reuniões online ou presenciais.
+- **Transcreve localmente** com Whisper, em uma fila em segundo plano que se recupera de falhas.
+- **Separa os falantes** com sherpa-onnx, permite nomeá-los e reconhece vozes cadastradas com consentimento.
+- **Protege contra gravação esquecida**: avisa sobre silêncio prolongado, para sozinho e pergunta antes de fechar.
+- **Grava a janela da chamada em vídeo** (opcional), em H.264 pela GPU, sem interferir no áudio.
+- **Conversa com o Claude** por um servidor MCP somente leitura: "o que foi combinado sobre o controle de ponto?".
+- **Gera a ata pela API do Claude** (opcional, desligada por padrão). Só o texto é enviado, nunca o áudio.
 
 ## Como funciona
 
-```
-Mic + Áudio do sistema ─► Gravação (2 canais) ─► Fila de processamento
-                                                   1. Transcrição (Whisper.net)
-                                                   2. Diarização  (sherpa-onnx)
-                                                   3. Alinhamento texto + falante
-                                                   4. Exportação  (.md / .json)
-                                                          │
-                                                          ▼
-                                    Reunioes/<Cliente>/<AAAA-MM-DD_HHmm_titulo>/
-                                                          │
-                                                          ▼
-                                    Claude (pasta conectada ou MCP próprio)
+```mermaid
+flowchart LR
+    A[Microfone] --> C[Gravação<br/>2 canais, 16 kHz]
+    B[Áudio do sistema] --> C
+    C --> D[Fila em<br/>segundo plano]
+    D --> E[Transcrição<br/>Whisper]
+    E --> F[Diarização<br/>sherpa-onnx]
+    F --> G[Alinhamento<br/>texto + falante]
+    G --> H[(Pasta do cliente<br/>.md e .json)]
+    H -.->|só texto, opcional| I[Claude<br/>MCP ou ata]
 ```
 
-## Documentação
+Exemplo do resultado, com nomes fictícios:
 
-📄 **[Documentação completa em PDF](docs/pdf/Nexus-Meet-Documentacao.pdf)** · 📚 [Índice da documentação](docs/README.md)
-
-| Análise | Projeto técnico | Operação |
-|---|---|---|
-| [Requisitos](docs/REQUISITOS.md) | [Arquitetura](docs/ARQUITETURA.md) | [Multi-máquina](docs/MULTI-MAQUINA.md) |
-| [Casos de uso](docs/CASOS-DE-USO.md) | [Diagrama de classes](docs/DIAGRAMA-DE-CLASSES.md) | [LGPD](docs/LGPD.md) |
-| [Regras de negócio](docs/REGRAS-DE-NEGOCIO.md) | [Modelo de dados](docs/MODELO-DE-DADOS.md) | [Roadmap](docs/ROADMAP.md) |
-| [Fluxogramas](docs/FLUXOGRAMAS.md) | [Stack](docs/STACK.md) | [Organogramas](docs/ORGANOGRAMAS.md) |
-| [Glossário](docs/GLOSSARIO.md) | | |
-
-## Estrutura
-
-```
-docs/                        Documentação (.md + pdf/)
-src/
-  NexusMeet.Core/            Modelos e interfaces (sem pacotes externos)
-  NexusMeet.Infrastructure/  Áudio, Whisper, diarização, exportação, persistência, fila
-  NexusMeet.Video/           Vídeo da janela da chamada (Fase 4, WinRT, opcional)
-  NexusMeet.App/             Interface WinForms
-tests/
-  NexusMeet.Tests/           Testes automatizados
-  fixtures/                  Áudios curtos de teste
-tools/
-  ValidacaoWhisper/          Console da Fase 0 (medir tempo de transcrição)
-  ValidacaoGravacao/         Console da Fase 0 (gravar mic + sistema e medir)
-  ValidacaoVideo/            Console da Fase 4 (gravar a janela em vídeo e medir)
-  docs-pdf/                  Gera o PDF da documentação
-models/                      Modelos Whisper/sherpa (local, fora do git)
+```markdown
+[00:01:12] **Ana:** Bom, a ideia hoje é fechar o módulo de RH...
+[00:01:30] **Bruno:** Antes disso, preciso que o ponto...
 ```
 
-## Comandos
+## Desafios técnicos
 
-```
-dotnet build              # compila (warnings são tratados como erro)
-dotnet test               # roda os testes
-```
+**Sincronizar dois dispositivos de áudio.** O Windows não entrega dados do áudio do sistema quando há silêncio, e cada dispositivo tem o próprio relógio. O gravador preenche os buracos e realinha os canais. Em um teste de 5 minutos no notebook, nenhuma amostra foi descartada e o maior desvio foi de 19 ms.
 
-## Requisitos
+**Whisper preso em repetição.** Em um dos testes, o modelo repetiu a mesma frase até o fim do áudio. Isolei a causa na decodificação *greedy*, troquei por *beam search* sem aumento no tempo de processamento e criei um teste de regressão.
 
-- Windows 10/11 x64
-- .NET 10 SDK ou superior (para desenvolver; o app publicado é self-contained)
-- Modelos baixados em `models/` (ver [docs/STACK.md](docs/STACK.md))
+**Reuniões longas sem estourar a memória.** O áudio é transcrito em blocos de 10 minutos, com corte no silêncio, e o modelo é liberado quando a fila esvazia. O consumo de memória não cresce com a duração da reunião.
+
+**Não perder dados.** A escrita dos arquivos é atômica, o áudio é conferido por SHA-256 e gravações interrompidas por queda de energia são reparadas ao reabrir o app. Uma falha no vídeo nunca interrompe o áudio.
+
+### Desempenho medido
+
+Notebook com Ryzen 7 5825U e 16 GB de RAM, sem GPU dedicada:
+
+| Medida | Resultado |
+|---|---|
+| Transcrição (Whisper `medium`) | 0,44x a 0,46x do tempo real por canal: 10 min de áudio em cerca de 4 min 30 s |
+| Vídeo da janela (720p, 5 fps) | 165 a 213 MB por hora (projeção de um teste de 1 min), com menos de 1% de CPU |
+
+Método e números completos em [Resultados da validação](docs/RESULTADOS-NOTEBOOK.md).
+
+## Arquitetura
+
+O domínio não depende de nenhum pacote externo, e a tela não contém regra de negócio. Áudio, Whisper, diarização e ata ficam atrás de interfaces, então podem ser trocados sem mexer no resto.
+
+| Projeto | Responsabilidade |
+|---|---|
+| `NexusMeet.Core` | Modelos, regras de negócio e interfaces |
+| `NexusMeet.Infrastructure` | Áudio, transcrição, diarização, fila, persistência e ata |
+| `NexusMeet.Video` | Captura da janela com Windows.Graphics.Capture |
+| `NexusMeet.App` | Interface WinForms e injeção de dependência |
+| `NexusMeet.Mcp` | Servidor MCP somente leitura |
+| `NexusMeet.Tests` | Testes automatizados |
+
+**Tecnologias:** C#, .NET 10, WinForms, NAudio (WASAPI), Whisper.net, sherpa-onnx, Media Foundation, Model Context Protocol, SDK da Anthropic, Serilog e xUnit v3.
+
+**Qualidade:** 155 testes automatizados, 4 deles de integração, que só rodam com modelos e áudios reais. Avisos do compilador são tratados como erro, e as [regras de negócio](docs/REGRAS-DE-NEGOCIO.md) são numeradas e citadas no código.
+
+## Privacidade
+
+- A gravação só começa com o consentimento confirmado, e ele fica registrado.
+- Áudio e vídeo nunca são enviados pelo app. O texto só sai se o usuário ligar a ata ou conectar o Claude.
+- Vozes cadastradas ficam criptografadas na máquina (DPAPI).
+- Áudios e vídeos antigos são apagados automaticamente, em prazo configurável.
+
+Mais em [LGPD](docs/LGPD.md) e [Segurança](SECURITY.md).
+
+## Como rodar
+
+Requisitos: Windows 10/11 x64 e [SDK do .NET 10](https://dotnet.microsoft.com/download).
+
+1. Clone o repositório:
+
+   ```powershell
+   git clone https://github.com/souzadiogodev/Nexus_Meet.git
+   cd Nexus_Meet
+   ```
+
+2. Baixe o [`ggml-medium.bin`](https://huggingface.co/ggerganov/whisper.cpp) (cerca de 1,5 GB) para a pasta `models/`. Os modelos de diarização são opcionais: sem eles, os outros participantes aparecem como "Outros". Links em [Stack](docs/STACK.md#onde-baixar).
+
+3. Abra o app:
+
+   ```powershell
+   dotnet run --project src/NexusMeet.App -c Release
+   ```
+
+Para rodar os testes, use `dotnet test`. Para conectar o Claude, veja o [servidor MCP](src/NexusMeet.Mcp/README.md).
 
 ## Status
 
-🚧 **Fase 0** (validação): consoles prontos; faltam as medições com áudio real.  
-🚧 **Fase 1** (MVP): código pronto e testado (gravador, transcritor, fila e tela); falta o uso real e a conexão com o Claude.
+O projeto está em desenvolvimento ativo e já é usado em gravações reais.
 
-🚧 **Fase 2** (quem está falando): diarização, nomear falantes, retenção e compressão Opus prontos e testados; falta testar o fluxo notebook → PC com a pasta sincronizada. Ver [docs/ROADMAP.md](docs/ROADMAP.md).
+| Etapa | Implementação | Falta validar |
+|---|---|---|
+| Gravação e transcrição | Pronta | Uso contínuo em reuniões reais |
+| Identificação de falantes | Pronta | Fluxo entre duas máquinas com pasta sincronizada |
+| MCP, vozes cadastradas e ata | Pronta | Ata contra a API real |
+| Vídeo da janela | Pronta | Chamada real longa |
 
-🚧 **Fase 3** (extras): servidor MCP, vozes cadastradas e ata automática prontos e testados; a ata ainda não foi testada contra a API real.
+Próximos passos: retomar uma transcrição interrompida de onde parou, investigar falas descartadas pelos filtros da transcrição final e mostrar o progresso na tela. Detalhes em [Melhorias pendentes](docs/MELHORIAS-PENDENTES.md) e no [Roadmap](docs/ROADMAP.md).
 
-### Últimas atualizações
-- Fase 4 (em teste, branch `dev`): vídeo opcional da janela da chamada. Liga e desliga durante a gravação, H.264 pela GPU (~165–213 MB/h no notebook), fica só na máquina, com retenção por dias e por GB. Falha no vídeo nunca para o áudio. 140 testes.
-- Revisão de Clean Code e SOLID: regras de gravação fora da tela (`ServicoGravacao`, `AcoesReuniao`), lista em `PainelReunioes`, processamento em etapas nomeadas, leitor de transcrição, compressor e erros da ata atrás de interfaces do Core. 104 testes.
-- Roteiro de validação no notebook (`docs/VALIDACAO-NOTEBOOK.md`): testes, medições da Fase 0 e tabelas para preencher.
-- Fase 3: servidor MCP somente leitura para o Claude consultar as reuniões, reconhecimento de vozes cadastradas (com consentimento, local e criptografado) e ata automática opcional via API do Claude.
-- Fase 2: diarização local (quem está falando) com sherpa-onnx, tela para nomear falantes, retenção de áudios antigos e compressão opcional para Opus.
-- Fase 1: tela WinForms (nova reunião com consentimento, Gravar/Parar com níveis, lista com status, reprocessar, excluir, bandeja), configuração em `appsettings.json` e log em arquivo.
-- Fase 1: fila de processamento em segundo plano com recuperação após falha; revisão de memória (transcrição em blocos, limites de gravação, liberação do modelo).
-- Fase 1: `GravadorNAudio` (mic + sistema sincronizados, sem suspensão do Windows) e `WhisperTranscritor` (ignora silêncio e alucinações); fluxo gravar → transcrever → exportar validado de ponta a ponta.
-- Fase 1: domínio com regras de negócio, `RepositorioEmPastas` (escrita atômica, proteção contra path traversal), exportadores Markdown/JSON, alinhador com filtro de eco e de `[MÚSICA]`; 54 testes automatizados.
-- Fase 0: console `ValidacaoGravacao` grava mic + áudio do sistema e mede buracos do loopback, drift e eco.
-- Fase 0: console `ValidacaoWhisper` transcreve áudio em PT-BR e mede o tempo (Whisper.net 1.9, .NET 10).
-- Política de segurança (`SECURITY.md`) e `.gitignore` reforçado contra vazamento de segredos e dados.
-- Exemplos da documentação usam nomes fictícios.
-- Documentação completa do projeto (requisitos, casos de uso, regras de negócio, fluxogramas, diagramas, modelo de dados) e PDF consolidado.
-- Estrutura de pastas da solução criada (`src/`, `tests/`, `tools/`), ainda sem código.
-- Gerador do PDF da documentação em `tools/docs-pdf`.
+## Documentação
 
-## Segurança
+- [Arquitetura](docs/ARQUITETURA.md): componentes, fluxo e decisões técnicas
+- [Requisitos](docs/REQUISITOS.md) e [casos de uso](docs/CASOS-DE-USO.md)
+- [Índice completo](docs/README.md)
 
-Ver [SECURITY.md](SECURITY.md) para reportar vulnerabilidades.
+## Autoria e licença
 
-## Licença
-
-[MIT](LICENSE).
+Desenvolvido por [souzadiogodev](https://github.com/souzadiogodev) para a NSI (Nexus Software Intelligence). Licença [MIT](LICENSE).
