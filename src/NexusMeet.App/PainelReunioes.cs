@@ -53,11 +53,14 @@ internal sealed partial class PainelReunioes : UserControl
 
     private void MontarLista()
     {
-        lista.Columns.Add("Data", 130);
-        lista.Columns.Add("Cliente", 160);
-        lista.Columns.Add("Título", 300);
-        lista.Columns.Add("Duração", 80);
-        lista.Columns.Add("Status", 200);
+        foreach (var titulo in (string[])["Data", "Cliente", "Título", "Duração", "Status"])
+        {
+            lista.Columns.Add(titulo);
+        }
+
+        lista.HandleCreated += (_, _) => AjustarColunas();
+        lista.DpiChangedAfterParent += (_, _) => AjustarColunas();
+        lista.ClientSizeChanged += (_, _) => AjustarColunaTitulo();
 
         var menu = new ContextMenuStrip();
         var abrirTranscricao = menu.Items.Add("Abrir transcrição", null, (_, _) => AbrirSelecionada(transcricao: true));
@@ -89,6 +92,29 @@ internal sealed partial class PainelReunioes : UserControl
         };
         lista.ContextMenuStrip = menu;
         lista.DoubleClick += (_, _) => AbrirSelecionada(transcricao: Selecionada?.Status == StatusReuniao.Pronto);
+    }
+
+    /// <summary>Mede pelo texto: larguras fixas em pixels cortavam a hora em telas com escala acima de 100%.</summary>
+    private void AjustarColunas()
+    {
+        lista.Columns[0].Width = LarguraDe("00/00/0000 00:00");
+        lista.Columns[1].Width = LogicalToDeviceUnits(140);
+        lista.Columns[3].Width = Math.Max(LarguraDe("Duração"), LarguraDe("00:00:00"));
+        lista.Columns[4].Width = LarguraDe("Transcrevendo (pc-escritorio)");
+        AjustarColunaTitulo();
+    }
+
+    private int LarguraDe(string texto) => TextRenderer.MeasureText(texto, lista.Font).Width + LogicalToDeviceUnits(12);
+
+    /// <summary>O título ocupa o que sobrar da janela.</summary>
+    private void AjustarColunaTitulo()
+    {
+        var outras = lista.Columns.Cast<ColumnHeader>().Where(c => c.Index != 2).Sum(c => c.Width);
+        var largura = Math.Max(LogicalToDeviceUnits(160), lista.ClientSize.Width - outras);
+        if (lista.Columns[2].Width != largura)
+        {
+            lista.Columns[2].Width = largura;
+        }
     }
 
     public async Task RecarregarAsync()

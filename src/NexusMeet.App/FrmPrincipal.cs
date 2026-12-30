@@ -46,7 +46,7 @@ internal sealed partial class FrmPrincipal : Form
     private readonly ToolStripMenuItem menuGravar = new("Gravar");
     private readonly ComboBox cmbJanela = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 420 };
     private readonly Button btnVideo = new() { AutoSize = true, Height = 30, Text = "▶ Gravar vídeo", Enabled = false };
-    private readonly Label lblVideo = new() { AutoSize = true, Margin = new Padding(8, 8, 0, 0), Text = "Liga durante a gravação; fica só nesta máquina." };
+    private readonly Label lblVideo = new() { AutoSize = true, Margin = new Padding(0, 2, 0, 0), Text = "Liga durante a gravação; fica só nesta máquina." };
     private bool ocupadoVideo;     // evita cliques duplos durante ligar/desligar o vídeo
 
     // RN27: faixa de aviso (silêncio, gravação longa) e ícone vermelho enquanto grava
@@ -115,16 +115,17 @@ internal sealed partial class FrmPrincipal : Form
         var controles = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 8, 0, 0) };
         controles.Controls.AddRange([btnGravar, lblTempo, niveis]);
         lblTempo.Margin = new Padding(16, 6, 16, 0);
-        formulario.Controls.Add(controles, 1, 5);
+        formulario.Controls.Add(controles, 1, 6);
 
         // Fase 4 (RN26): vídeo opcional da janela da chamada
         if (gravacao.VideoDisponivel)
         {
             var video = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
-            video.Controls.AddRange([cmbJanela, btnVideo, lblVideo]);
+            video.Controls.AddRange([cmbJanela, btnVideo]);
             btnVideo.Margin = new Padding(8, 0, 0, 0);
             formulario.Controls.Add(Rotulo("Vídeo"), 0, 4);
             formulario.Controls.Add(video, 1, 4);
+            formulario.Controls.Add(lblVideo, 1, 5); // linha própria: ao lado do botão o texto era cortado
         }
 
         pnlAviso.Controls.AddRange([lblAviso, btnAvisoParar, btnAvisoOcultar]);
