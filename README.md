@@ -8,6 +8,10 @@ Aplicativo Windows que grava reuniões, transcreve em português com IA **rodand
 
 > **In English:** Windows desktop app (C#/.NET 10) that records meetings, transcribes them locally with Whisper and separates speakers. Audio never leaves the machine. Includes a read-only MCP server so Claude can search past meetings.
 
+![Tela principal do Nexus Meet, com o formulário de gravação e a lista de reuniões](docs/img/tela-principal.png)
+
+*Tela principal com dados fictícios.*
+
 ## O problema
 
 Serviços de transcrição costumam limitar minutos ou cobrar por usuário, e exigem enviar a conversa para a nuvem. Para quem atende clientes, isso é um problema de custo e de LGPD. O Nexus Meet faz gravação e transcrição localmente e guarda tudo em pastas simples, organizadas por cliente.
